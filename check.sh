@@ -124,6 +124,8 @@ echo "== 11 project configs cannot loosen the template's bases"
 just config-check >/dev/null
 jq '.compilerOptions.noUncheckedIndexedAccess = false' tsconfig.json > x.json && mv x.json tsconfig.json
 rejects "noUncheckedIndexedAccess must stay true" just config-check; reset "$init"
+jq '.compilerOptions.strictNullChecks = false' tsconfig.json > x.json && mv x.json tsconfig.json
+rejects "strictNullChecks must stay true" just config-check; reset "$init"
 jq '.rules["typescript/no-explicit-any"] = "off"' .oxlintrc.json > x.json && mv x.json .oxlintrc.json
 rejects "no-explicit-any is denied" just config-check; reset "$init"
 jq '.overrides += [{"files": ["src/**"], "rules": {"typescript/no-explicit-any": "off"}}]' .oxlintrc.json > x.json && mv x.json .oxlintrc.json

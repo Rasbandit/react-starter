@@ -1,5 +1,5 @@
 {
-  "$comment": "Template-owned strict base. tsconfig.json extends it; scripts/config-check.sh fails if a project turns any of these off.",
+  "$comment": "Template-owned strict base. tsconfig.json extends it; scripts/config-check.sh fails if a project turns any of these off (the strict family is listed for that reason).",
   "compilerOptions": {
     "target": "es2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
@@ -13,6 +13,15 @@
     "erasableSyntaxOnly": true,
     "isolatedModules": true,
     "strict": true,
+    "alwaysStrict": true,
+    "noImplicitAny": true,
+    "noImplicitThis": true,
+    "strictBindCallApply": true,
+    "strictBuiltinIteratorReturn": true,
+    "strictFunctionTypes": true,
+    "strictNullChecks": true,
+    "strictPropertyInitialization": true,
+    "useUnknownInCatchVariables": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "noImplicitOverride": true,
