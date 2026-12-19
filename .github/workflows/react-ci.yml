@@ -1,0 +1,60 @@
+# Reusable CI that every generated project calls (its .github/workflows/ci.yml, or a job in a
+# monorepo's workflow with working-directory set to the app's folder).
+# self-test: the starter's own CI renders the template into demo/ and runs the same jobs there.
+name: react-ci
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: The app's folder inside the repo ("." when the app is the whole repo)
+        type: string
+        default: "."
+      self-test:
+        description: Render the template into demo/ first (the starter repo only)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+env:
+  DIR: ${{ inputs.self-test && 'demo' || inputs.working-directory }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 0 } # origin/main is the baseline for copies and changed-line coverage
+      - if: inputs.self-test
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+      - if: inputs.self-test
+        run: uvx copier copy --quiet --defaults --vcs-ref=HEAD -d project_name=demo . demo && git add -A demo
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
+        with: { tool: just }
+      - run: bun install ${{ !inputs.self-test && '--frozen-lockfile' || '' }}
+        working-directory: ${{ env.DIR }}
+      - run: just check
+        working-directory: ${{ env.DIR }}
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 0 }
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          SCRIPT: ${{ inputs.self-test && 'template' || inputs.working-directory }}/scripts/commit-msg.sh
+        run: '"$SCRIPT" --range "$BASE" "$HEAD"'
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 0 }
+      - name: Install gitleaks
+        run: curl -sSfLo gl.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz && echo "79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e  gl.tgz" | sha256sum -c - && sudo tar -xzf gl.tgz -C /usr/local/bin gitleaks
+      - run: gitleaks git --redact --no-banner

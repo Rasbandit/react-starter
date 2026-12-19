@@ -1,0 +1,70 @@
+# Template-owned. Project recipes go in project.just.
+export PATH := justfile_directory() / "node_modules/.bin:" + env("PATH")
+
+import? 'project.just'
+
+default: check
+
+# Install dependencies (adding any template tool package.json lacks) and the git hooks.
+setup:
+    bun install
+    scripts/deps.sh
+    @if [ -z "$(git rev-parse --show-prefix)" ]; then lefthook install; else echo "git hooks: add this app's lefthook.yml to 'extends' in the repo root's lefthook.yml, then run lefthook install there"; fi
+
+check: deps-check config-check fmt-check typecheck lint test coverage-changed unused dup build
+
+# Add or raise the template's tools in package.json (.config/dev-deps.json).
+deps:
+    scripts/deps.sh
+
+deps-check:
+    scripts/deps.sh --check
+
+# Project configs still extend the template's strict bases.
+config-check:
+    scripts/config-check.sh
+
+fmt:
+    oxfmt .
+
+fmt-check:
+    oxfmt --check .
+
+typecheck:
+    tsc -p tsconfig.json
+
+# Strict lints (with type information), warnings as errors, shared-module bans (.oxlintrc.json).
+lint:
+    oxlint --type-aware --deny-warnings --report-unused-disable-directives
+
+test:
+    vitest run --coverage.enabled --coverage.reporter=lcov --coverage.reporter=text-summary
+
+# Every changed line that tests can reach must run in a test (lines changed since origin/main).
+coverage-changed:
+    scripts/coverage-changed.sh coverage/lcov.info 90
+
+# Unused files, exports, types and dependencies.
+unused:
+    knip --treat-config-hints-as-errors --include-entry-exports
+
+# Copy-paste detector: a copy that origin/main does not have fails (any copy, without origin/main).
+dup:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mode=(--exit-code 1 --threshold 0)
+    if git rev-parse -q --verify origin/main >/dev/null; then mode=(--baseline-from-ref origin/main --fail-on-new-clones); fi
+    jscpd --config .config/jscpd.json "${mode[@]}" src
+
+build:
+    vite build
+
+secrets:
+    gitleaks git --redact --no-banner
+
+# Adopt the strict gates in an existing app (see README).
+debt:
+    scripts/debt.sh
+
+commits base head:
+    scripts/commit-msg.sh --range {{base}} {{head}}

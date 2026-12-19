@@ -1,0 +1,5 @@
+{
+  "name": "react-starter",
+  "owner": { "name": "Rasbandit" },
+  "plugins": [{ "name": "react-kit", "source": "./plugin", "description": "Skills for projects built from react-starter" }]
+}

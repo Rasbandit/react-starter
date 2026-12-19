@@ -1,0 +1,22 @@
+# {{ project_name }}
+
+Built from [react-starter](https://github.com/{{ starter_repo }}): Vite, React, strict TypeScript and gates.
+
+Setup: `just setup` (installs packages and the template's tools{% if repo_subdir == '.' %}, and the git hooks{% endif %}). Develop: `bun run dev`. Before calling work done: `just check`.
+Update from the starter: `uvx copier update`, then `just setup && just check`.
+{%- if repo_subdir != '.' %}
+
+## In the monorepo
+This app lives in `{{ repo_subdir }}/`. Three files at the repo root wire it in (they belong to the repo, not to this app):
+
+- `lefthook.yml`: `extends: [{{ repo_subdir }}/lefthook.yml]`, then `lefthook install` at the root.
+- `.github/workflows/<name>.yml`: a job that calls the starter's CI in this folder:
+  ```yaml
+  {{ project_name }}:
+    uses: {{ starter_repo }}/.github/workflows/react-ci.yml@{{ _copier_conf.vcs_ref_hash }}
+    with: { working-directory: {{ repo_subdir }} }
+  ```
+- `.github/dependabot.yml`: a `bun` entry with `directory: /{{ repo_subdir }}`.
+
+Start Claude Code in `{{ repo_subdir }}/` to get this app's hooks, rules and plugin (`.claude/settings.json`).
+{%- endif %}

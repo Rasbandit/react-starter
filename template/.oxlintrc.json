@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": ["./.config/oxlint.base.json", "./oxlint-debt.json"],
+  "rules": {
+    "eslint/no-restricted-properties": [
+      "error",
+      {
+        "property": "env",
+        "message": "Read settings and environment variables from src/config.ts."
+      }
+    ]
+  },
+  "overrides": [
+    { "files": ["src/config.ts"], "rules": { "eslint/no-restricted-properties": "off" } }
+  ]
+}

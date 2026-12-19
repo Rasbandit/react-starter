@@ -1,0 +1,43 @@
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "react",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "jsx-a11y",
+    "vitest",
+    "react-perf",
+    "promise"
+  ],
+  "options": { "typeAware": true },
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "pedantic": "error",
+    "perf": "error"
+  },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "typescript/prefer-readonly-parameter-types": "off",
+    "react/only-export-components": ["error", { "allowConstantExport": true }],
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-import-type-side-effects": "error",
+    "import/no-cycle": "error",
+    "import/no-default-export": "error",
+    "eslint/no-console": ["error", { "allow": ["error"] }],
+    "eslint/no-param-reassign": "error",
+    "eslint/prefer-const": "error",
+    "eslint/no-var": "error",
+    "eslint/complexity": ["error", 12],
+    "unicorn/no-nested-ternary": "error"
+  },
+  "overrides": [
+    {
+      "files": ["*.config.ts", "*.config.js", "*.config.mjs"],
+      "rules": { "import/no-default-export": "off" }
+    }
+  ]
+}

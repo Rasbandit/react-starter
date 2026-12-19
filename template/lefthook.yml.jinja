@@ -1,0 +1,28 @@
+{%- set dir = '' if repo_subdir == '.' else repo_subdir ~ '/' -%}
+# Template-owned. Local additions: lefthook-local.yml (git-ignored).
+{%- if dir %}
+# This app lives in {{ dir }}, so lefthook reads the repo root's lefthook.yml. Add there:
+#   extends:
+#     - {{ dir }}lefthook.yml
+{%- endif %}
+pre-commit:
+  jobs:
+    - name: {{ project_name }}-fmt
+{%- if dir %}
+      root: {{ dir }}
+{%- endif %}
+      glob: "*.{js,jsx,ts,tsx,json,jsonc,css,html}"
+      run: node_modules/.bin/oxfmt --check --no-error-on-unmatched-pattern {staged_files}
+    - name: gitleaks
+      run: gitleaks git --pre-commit --staged --redact --no-banner
+pre-push:
+  jobs:
+    - name: {{ project_name }}-lint
+{%- if dir %}
+      root: {{ dir }}
+{%- endif %}
+      run: just typecheck lint
+commit-msg:
+  jobs:
+    - name: commit-msg
+      run: {{ dir }}scripts/commit-msg.sh {1}

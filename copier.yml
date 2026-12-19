@@ -1,0 +1,40 @@
+_min_copier_version: "9.15.0"
+_subdirectory: template
+# Project-owned: written on first copy, never touched by `copier update`.
+# Everything else is template-owned: change it in the starter, not in the project.
+_skip_if_exists:
+  - package.json
+  - bun.lock
+  - tsconfig.json
+  - .oxlintrc.json
+  - oxlint-debt.json
+  - .knip-suppressions.json
+  - knip.config.ts
+  - vite.config.ts
+  - index.html
+  - project.just
+  - README.md
+  - docs/brief.md
+  - docs/shared-modules.md
+  - src/**
+  - public/**
+
+project_name:
+  type: str
+  help: Project name (lowercase, digits, dashes)
+  validator: >-
+    {% if not (project_name | regex_search('^[a-z][a-z0-9-]*$')) %}Use lowercase letters, digits and dashes.{% endif %}
+
+repo_subdir:
+  type: str
+  help: >-
+    Path of this app inside its git repo, "." when the app is the whole repo (for example "web" in a
+    monorepo beside a server). Render into that folder: `uvx copier copy <starter> web`.
+  default: "."
+  validator: >-
+    {% if not (repo_subdir == '.' or repo_subdir | regex_search('^[a-z0-9][a-z0-9._/-]*[a-z0-9]$')) or '..' in repo_subdir %}Use "." or a relative path such as web or apps/web.{% endif %}
+
+starter_repo:
+  type: str
+  help: GitHub owner/name of the starter (reusable CI and the Claude Code plugin)
+  default: Rasbandit/react-starter

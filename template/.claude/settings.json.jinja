@@ -1,0 +1,64 @@
+{
+  "extraKnownMarketplaces": {
+    "react-starter": { "source": { "source": "github", "repo": "{{ starter_repo }}" } }
+  },
+  "enabledPlugins": { "react-kit@react-starter": true },
+  "permissions": {
+    "deny": [
+      "Bash(git commit --no-verify*)",
+      "Bash(git commit * --no-verify*)",
+      "Bash(git commit -n*)",
+      "Bash(git commit * -n*)",
+      "Bash(git push --no-verify*)",
+      "Bash(git push * --no-verify*)",
+      "Bash(LEFTHOOK=0 *)",
+      "Bash(git -c core.hooksPath*)"
+    ],
+    "ask": [
+      "Edit(/.config/**)",
+      "Edit(/scripts/**)",
+      "Edit(/justfile)",
+      "Edit(/lefthook.yml)",
+      "Edit(/.oxfmtrc.json)",
+      "Edit(/.oxlintrc.json)",
+      "Edit(/oxlint-debt.json)",
+      "Edit(/.knip-suppressions.json)",
+      "Edit(/knip.config.ts)",
+      "Edit(/tsconfig.json)",
+      "Edit(/vite.config.ts)",
+      "Edit(/package.json)",
+      "Edit(/.claude/settings.json)",
+      "Edit(/.claude/settings.local.json)",
+      "Edit(/.claude/hooks/**)",
+      "Edit(/.github/workflows/**)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "cat \"$CLAUDE_PROJECT_DIR/docs/shared-modules.md\"" }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format-file.sh" }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 600,
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/lint-changed.sh"
+          }
+        ]
+      }
+    ]
+  }
+}
