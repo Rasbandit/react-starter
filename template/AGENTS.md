@@ -17,7 +17,7 @@ plain and semantic (`main`, `section`, `button`, not `div` soup), and put shared
 - Write the failing test first. A test checks behaviour a user or caller sees, not a restated constant or the implementation's own logic. Query by role and label (Testing Library), not by test id or class.
 - Named exports only (config files excepted). No bool props or parameters that switch behaviour: use a union type or two components.
 - No `any`, no `!` non-null assertions, no `as` casts to silence types: narrow instead.
-- No suppression comments (`oxlint-disable`, `@ts-ignore`, `@ts-expect-error`). If a rule is wrong here, ask.
+- No suppression comments (`oxlint-disable`, `@ts-ignore`, `@ts-expect-error`; `just config-check` fails on them). If a rule is wrong here, ask.
 
 ## Gates
 - Warnings are errors. Do not loosen a lint, a compiler option or a gate, and do not edit template-owned files (`.config/`, `scripts/`, `justfile`, `lefthook.yml`, `.oxfmtrc.json`, this file); ask. `just config-check` fails when a project config turns off what the template's base turns on.

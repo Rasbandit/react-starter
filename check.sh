@@ -134,6 +134,19 @@ jq '.overrides = [{"files": ["src/**"], "rules": {"eslint/no-console": "off"}}]'
 rejects "exact files" just config-check; reset "$init"
 jq '.extends = ["./.config/oxlint.base.json"]' .oxlintrc.json > x.json && mv x.json .oxlintrc.json
 rejects '"extends" must be' just config-check; reset "$init"
+jq '.rules["eslint/complexity"] = ["error", 500]' .oxlintrc.json > x.json && mv x.json .oxlintrc.json
+rejects "complexity must keep the template base's options" just config-check; reset "$init"
+jq '.ignorePatterns = ["src/**"]' .oxlintrc.json > x.json && mv x.json .oxlintrc.json
+rejects "ignorePatterns hides files" just config-check; reset "$init"
+echo 'src/' > .eslintignore
+rejects ".eslintignore: the only lint config" just config-check; reset "$init"
+echo '{"rules": {"eslint/no-console": "off"}}' > src/.oxlintrc.json
+rejects "src/.oxlintrc.json: the only lint config" just config-check; reset "$init"
+printf '/* oxlint-disable */\nexport function show(v: unknown): void {\n  console.log(v);\n}\n' > src/show.ts
+just lint >/dev/null || die "fixture: oxlint did not honor the disable comment"
+rejects "suppression comment" just config-check; reset "$init"
+add $'// @ts-expect-error: wrong type\nexport const n: number = "x";' src/config.ts
+rejects "suppression comment" just config-check; reset "$init"
 
 echo "== 12 template tools stay in package.json"
 jq 'del(.devDependencies.knip)' package.json > x.json && mv x.json package.json

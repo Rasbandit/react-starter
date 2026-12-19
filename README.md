@@ -19,7 +19,7 @@ Needs: bun, Node 22.12+, just, uv, gitleaks, jq.
 | Changed-line coverage: 90% of lines changed since `origin/main` ran in a test | `scripts/coverage-changed.sh` on Vitest's lcov | `just coverage-changed` |
 | Unused files, exports, types, dependencies | knip | `just unused` |
 | Copy-paste: a copy that `origin/main` lacks fails | jscpd | `just dup` |
-| Project configs do not turn off what the template's bases turn on | `scripts/config-check.sh` | `just config-check` |
+| Project configs do not turn off or loosen what the template's bases turn on; no other lint config or ignore file; no suppression comments | `scripts/config-check.sh` | `just config-check` |
 | The template's tools are in `package.json` at the template's versions | `scripts/deps.sh` (`.config/dev-deps.json`) | `just deps-check` / `just deps` |
 | Secrets | gitleaks, on commit and in CI | lefthook / `just secrets` |
 | Commit subject: conventional, at most 50 chars | `scripts/commit-msg.sh`, on commit and in CI | `just commits BASE HEAD` |
@@ -43,7 +43,7 @@ No component library, design tokens, gallery or UI skills yet; they are being de
 ## Adopt in an existing app (debt mode)
 1. Commit everything. In the app's folder run `uvx copier copy --exclude src gh:Rasbandit/react-starter .` (add `-d repo_subdir=<path>` in a monorepo); project-owned files that exist are kept. Make `tsconfig.json` extend `./.config/tsconfig.base.json` and `.oxlintrc.json` extend the base and `./oxlint-debt.json`.
 2. Run `just setup`, then fix what `just typecheck` reports (compiler options have no debt list).
-3. Run `just debt`. Each lint rule a file fails today is turned off for that file only in `oxlint-debt.json`, and knip's findings go to `.knip-suppressions.json`. Then `just lint` and `just unused` pass, and new files get every rule.
+3. Remove suppression comments (`eslint-disable`, `@ts-expect-error`, ...; `just config-check` lists them), then run `just debt`. Each lint rule a file fails today is turned off for that file only in `oxlint-debt.json`, and knip's findings go to `.knip-suppressions.json`. Then `just lint` and `just unused` pass, and new files get every rule.
 4. Pay the debt one entry at a time: remove a file from an entry, run `just lint`, fix it.
 
 Existing copies pass once `origin/main` has them; `just dup` fails on new ones.

@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
 # Project configs may add strictness, never remove it. Fails when:
 # - tsconfig.json resolves any on/off option of .config/tsconfig.base.json to another value;
-# - .oxlintrc.json does not extend the base and then oxlint-debt.json, or leaves off a rule the
-#   base denies (at the top level or in an override);
+# - .oxlintrc.json does not extend the base and then oxlint-debt.json, leaves off a rule the base
+#   denies or changes its options (at the top level or in an override), or ignores files;
+# - another lint config or ignore file exists (a nested .oxlintrc.json, .eslintignore, ...);
+# - a source file holds a suppression comment (oxlint-disable, eslint-disable, @ts-ignore, ...);
 # - oxlint-debt.json holds anything but per-file overrides that turn rules off (just debt).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+files=$(git ls-files -co --exclude-standard)
+STRAY=$(grep -E '(^|/)(\.eslintignore|\.oxlintignore|\.oxlintrc\.jsonc?|oxlint\.config\.[cm]?[jt]s)$' <<<"$files" | grep -vx '\.oxlintrc\.json' || true)
+SUPPRESSED=$(grep -E '\.[cm]?[jt]sx?$' <<<"$files" | while read -r f; do [[ -f $f ]] && echo "$f"; done \
+  | xargs -r grep -nE '(eslint|oxlint)-disable|@ts-(ignore|nocheck|expect-error)' || true)
+export STRAY SUPPRESSED
 tsc -p tsconfig.json --showConfig > node_modules/.tsconfig.resolved.json
 oxlint -c .config/oxlint.base.json --print-config > node_modules/.oxlint.base.json
 oxlint --print-config > node_modules/.oxlint.resolved.json
@@ -25,20 +32,35 @@ script=$(cat <<'JS'
   }
   const level = (v) => (Array.isArray(v) ? v[0] : v);
   const on = (v) => ["deny", "error"].includes(level(v));
+  const options = (v) => JSON.stringify(Array.isArray(v) ? v.slice(1) : []);
   const name = (r) => r.replace(/^eslint\//, "");
-  const denied = Object.entries((await read("node_modules/.oxlint.base.json")).rules)
+  const baseRules = (await read("node_modules/.oxlint.base.json")).rules;
+  const denied = Object.entries(baseRules)
     .filter(([, v]) => on(v))
     .map(([r]) => r);
-  const have = (await read("node_modules/.oxlint.resolved.json")).rules;
+  // A rule the base configures with options (complexity 12) keeps them: ["error", 500] is off.
+  const loosened = (r, v) => Array.isArray(baseRules[r]) && options(v) !== options(baseRules[r]);
+  const resolved = await read("node_modules/.oxlint.resolved.json");
+  const have = resolved.rules;
   for (const r of denied) {
     if (!on(have[r])) errors.push(`.oxlintrc.json: ${r} is denied by the template base; keep it on`);
+    else if (loosened(r, have[r])) errors.push(`.oxlintrc.json: ${r} must keep the template base's options ${options(baseRules[r])}`);
   }
   for (const o of rc.overrides ?? []) {
     for (const [r, v] of Object.entries(o.rules ?? {})) {
-      if (denied.includes(name(r)) && !on(v)) {
-        errors.push(`.oxlintrc.json: override turns off ${r}, which the template base denies (debt goes in oxlint-debt.json)`);
+      if (denied.includes(name(r)) && (!on(v) || loosened(name(r), v))) {
+        errors.push(`.oxlintrc.json: override turns off or loosens ${r}, which the template base denies (debt goes in oxlint-debt.json)`);
       }
     }
+  }
+  if ((resolved.ignorePatterns ?? []).length) {
+    errors.push(".oxlintrc.json: ignorePatterns hides files from lint; put generated files in .gitignore");
+  }
+  for (const f of process.env.STRAY.split("\n").filter(Boolean)) {
+    errors.push(`${f}: the only lint config is .oxlintrc.json (it extends the template base); remove this file`);
+  }
+  for (const l of process.env.SUPPRESSED.split("\n").filter(Boolean)) {
+    errors.push(`suppression comment (fix the code, or run 'just debt' for an existing app): ${l}`);
   }
   const debt = await read("oxlint-debt.json");
   if (JSON.stringify(Object.keys(debt)) !== '["overrides"]') errors.push("oxlint-debt.json: only \"overrides\" allowed");
