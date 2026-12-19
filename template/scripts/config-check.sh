@@ -5,11 +5,13 @@
 #   denies or changes its options (at the top level or in an override), or ignores files;
 # - another lint config or ignore file exists (a nested .oxlintrc.json, .eslintignore, ...);
 # - a source file holds a suppression comment (oxlint-disable, eslint-disable, @ts-ignore, ...);
-# - oxlint-debt.json holds anything but per-file overrides that turn rules off (just debt).
+# - oxlint-debt.json holds anything but per-file overrides that turn rules off (just debt);
+# - vite.config.ts leaves src/** out of the coverage report (changed-line coverage reads it), or
+#   a vitest.config.* replaces it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 files=$(git ls-files -co --exclude-standard)
-STRAY=$(grep -E '(^|/)(\.eslintignore|\.oxlintignore|\.oxlintrc\.jsonc?|oxlint\.config\.[cm]?[jt]s)$' <<<"$files" | grep -vx '\.oxlintrc\.json' || true)
+STRAY=$(grep -E '(^|/)(vitest\.config\.[cm]?[jt]s|\.eslintignore|\.oxlintignore|\.oxlintrc\.jsonc?|oxlint\.config\.[cm]?[jt]s)$' <<<"$files" | grep -vx '\.oxlintrc\.json' || true)
 SUPPRESSED=$(grep -E '\.[cm]?[jt]sx?$' <<<"$files" | while read -r f; do [[ -f $f ]] && echo "$f"; done \
   | xargs -r grep -nE '(eslint|oxlint)-disable|@ts-(ignore|nocheck|expect-error)' || true)
 export STRAY SUPPRESSED
@@ -57,7 +59,18 @@ script=$(cat <<'JS'
     errors.push(".oxlintrc.json: ignorePatterns hides files from lint; put generated files in .gitignore");
   }
   for (const f of process.env.STRAY.split("\n").filter(Boolean)) {
-    errors.push(`${f}: the only lint config is .oxlintrc.json (it extends the template base); remove this file`);
+    errors.push(`${f}: lint config lives in .oxlintrc.json and test config in vite.config.ts; remove this file`);
+  }
+  // Changed-line coverage only sees files in the report, and Vitest lists an untested file only
+  // when coverage.include matches it. An adopted app's vite.config.ts often has no include.
+  let vite = (await import(`${process.cwd()}/vite.config.ts`)).default;
+  if (typeof vite === "function") vite = await vite({ command: "serve", mode: "test" });
+  const coverage = vite.test?.coverage ?? {};
+  if (!(coverage.include ?? []).includes("src/**")) {
+    errors.push('vite.config.ts: test.coverage.include must list "src/**" (just coverage-changed reads that report)');
+  }
+  for (const f of coverage.exclude ?? []) {
+    if (/[*?[{]/.test(f)) errors.push(`vite.config.ts: test.coverage.exclude lists exact files (entry points), not ${f}`);
   }
   for (const l of process.env.SUPPRESSED.split("\n").filter(Boolean)) {
     errors.push(`suppression comment (fix the code, or run 'just debt' for an existing app): ${l}`);

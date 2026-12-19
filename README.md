@@ -41,7 +41,7 @@ Project configs extend the template's bases, so a template update reaches them; 
 No component library, design tokens, gallery or UI skills yet; they are being defined separately. The slot: `src/ui/`, the "UI kit" section of `template/AGENTS.md`, and the UI row of `template/docs/shared-modules.md`.
 
 ## Adopt in an existing app (debt mode)
-1. Commit everything. In the app's folder run `uvx copier copy --exclude src gh:Rasbandit/react-starter .` (add `-d repo_subdir=<path>` in a monorepo); project-owned files that exist are kept. Make `tsconfig.json` extend `./.config/tsconfig.base.json` and `.oxlintrc.json` extend the base and `./oxlint-debt.json`.
+1. Commit everything. In the app's folder run `uvx copier copy --exclude src gh:Rasbandit/react-starter .` (add `-d repo_subdir=<path>` in a monorepo); project-owned files that exist are kept. Make `tsconfig.json` extend `./.config/tsconfig.base.json` and `.oxlintrc.json` extend the base and `./oxlint-debt.json`, and give `vite.config.ts` the template's `test.coverage` (`include: ["src/**"]`); `just config-check` lists what is still missing.
 2. Run `just setup`, then fix what `just typecheck` reports (compiler options have no debt list).
 3. Remove suppression comments (`eslint-disable`, `@ts-expect-error`, ...; `just config-check` lists them), then run `just debt`. Each lint rule a file fails today is turned off for that file only in `oxlint-debt.json`, and knip's findings go to `.knip-suppressions.json`. Then `just lint` and `just unused` pass, and new files get every rule.
 4. Pay the debt one entry at a time: remove a file from an entry, run `just lint`, fix it.

@@ -139,14 +139,23 @@ rejects "complexity must keep the template base's options" just config-check; re
 jq '.ignorePatterns = ["src/**"]' .oxlintrc.json > x.json && mv x.json .oxlintrc.json
 rejects "ignorePatterns hides files" just config-check; reset "$init"
 echo 'src/' > .eslintignore
-rejects ".eslintignore: the only lint config" just config-check; reset "$init"
+rejects ".eslintignore: lint config lives" just config-check; reset "$init"
 echo '{"rules": {"eslint/no-console": "off"}}' > src/.oxlintrc.json
-rejects "src/.oxlintrc.json: the only lint config" just config-check; reset "$init"
+rejects "src/.oxlintrc.json: lint config lives" just config-check; reset "$init"
 printf '/* oxlint-disable */\nexport function show(v: unknown): void {\n  console.log(v);\n}\n' > src/show.ts
 just lint >/dev/null || die "fixture: oxlint did not honor the disable comment"
 rejects "suppression comment" just config-check; reset "$init"
 add $'// @ts-expect-error: wrong type\nexport const n: number = "x";' src/config.ts
 rejects "suppression comment" just config-check; reset "$init"
+# Without coverage.include an untested file is missing from the report, so changed-line coverage
+# passes it (an adopted app's vite.config.ts usually has no include).
+sed -i 's|coverage: { include: \["src/\*\*"\], exclude: \["src/main.tsx"\] },||' vite.config.ts
+grep -q 'coverage:' vite.config.ts && die "fixture: vite.config.ts still sets coverage"
+rejects 'coverage.include must list "src/\*\*"' just config-check; reset "$init"
+sed -i 's|exclude: \["src/main.tsx"\]|exclude: ["src/main.tsx", "src/**/*.ts"]|' vite.config.ts
+rejects "coverage.exclude lists exact files" just config-check; reset "$init"
+echo 'export default {};' > vitest.config.ts
+rejects "vitest.config.ts: lint config lives" just config-check; reset "$init"
 
 echo "== 12 template tools stay in package.json"
 jq 'del(.devDependencies.knip)' package.json > x.json && mv x.json package.json
