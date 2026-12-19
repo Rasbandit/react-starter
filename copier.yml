@@ -4,8 +4,13 @@ _subdirectory: template
 # Everything else is template-owned: change it in the starter, not in the project.
 # `_skip_if_exists` keeps a project-owned file that exists on copy (adopting an app). On update
 # copier would recreate one the project deleted, so `_exclude` drops every project-owned path
-# then. Keep both lists the same (check.sh deletes each and runs an update).
+# then. Keep both lists the same (check.sh deletes each and runs an update). The first four are
+# copier's default excludes, which setting `_exclude` replaces.
 _exclude:
+  - "~*"
+  - "*.py[co]"
+  - __pycache__
+  - .DS_Store
   - "{% if _copier_operation == 'update' %}package.json{% endif %}"
   - "{% if _copier_operation == 'update' %}bun.lock{% endif %}"
   - "{% if _copier_operation == 'update' %}tsconfig.json{% endif %}"
