@@ -30,7 +30,7 @@ CI: each app calls `.github/workflows/react-ci.yml` here, pinned to the starter 
 Claude Code: SessionStart prints `docs/shared-modules.md`; PostToolUse formats the file just written; Stop type-checks and lints the files changed since the merge base with `origin/main`. Hook bypasses (`--no-verify`, `LEFTHOOK=0`) are denied; template-owned files ask before an edit.
 
 ## Who owns what
-`copier update` overwrites template-owned files and never touches project-owned ones (`_skip_if_exists` in `copier.yml`).
+`copier update` merges template changes into template-owned files and never touches project-owned ones, not even to recreate one the project deleted (`_skip_if_exists` and `_exclude` in `copier.yml`).
 
 - Template-owned: `.config/` (strict tsconfig and oxlint bases, knip base, jscpd, tool versions), `scripts/`, `justfile`, `lefthook.yml`, `.oxfmtrc.json`, `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.github/`, `.gitignore`.
 - Project-owned: `package.json`, `bun.lock`, `tsconfig.json`, `.oxlintrc.json` (bans, extra rules), `oxlint-debt.json`, `.knip-suppressions.json`, `knip.config.ts`, `vite.config.ts`, `index.html`, `project.just`, `README.md`, `docs/brief.md`, `docs/shared-modules.md`, `src/`, `public/`.

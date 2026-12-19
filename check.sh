@@ -157,6 +157,28 @@ if grep -q 'local edit' AGENTS.md || grep -q '# local' justfile; then die "copie
 echo "ok: copier recopy keeps project-owned files and resets template-owned ones"
 reset "$init"
 
+echo "== 13b copier update never recreates a project-owned file the project deleted"
+# copier update needs the template commit the project came from, so render from a committed copy.
+starter=$tmp/starter
+git -C "$here" ls-files -co --exclude-standard | while read -r f; do
+  [[ -e $here/$f ]] && install -D "$here/$f" "$starter/$f"
+done
+(cd "$starter" && git init -q && git add -A && git commit -qm "feat: starter")
+owned=$(sed -n '/^_skip_if_exists:/,/^$/s/^  - //p' "$here"/copier.yml)
+excluded=$(sed -n "/^_exclude:/,/^_/s/^  - .*'update' %}\(.*\){% endif %}\"\$/\1/p" "$here"/copier.yml)
+[[ $owned == "$excluded" ]] || die "copier.yml: _exclude on update must list exactly the _skip_if_exists paths"
+upd=$tmp/upd
+uvx copier copy --quiet --defaults -d project_name=demo "$starter" "$upd"
+(
+  cd "$upd" && git init -q -b main && git add -A && git commit -qm "feat: init"
+  while read -r p; do git rm -rqf --ignore-unmatch -- "$p"; done <<<"$owned"
+  git commit -qm "chore: drop project-owned files"
+  uvx copier update --quiet --defaults 2>/dev/null
+  back=$(git status --porcelain)
+  [[ -z $back ]] || die "copier update recreated deleted project-owned files: $back"
+)
+echo "ok: after deleting every project-owned file, copier update leaves them deleted"
+
 echo "== 14 debt mode"
 just debt >/dev/null 2>&1
 git diff --exit-code oxlint-debt.json

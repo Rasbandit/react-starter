@@ -2,6 +2,25 @@ _min_copier_version: "9.15.0"
 _subdirectory: template
 # Project-owned: written on first copy, never touched by `copier update`.
 # Everything else is template-owned: change it in the starter, not in the project.
+# `_skip_if_exists` keeps a project-owned file that exists on copy (adopting an app). On update
+# copier would recreate one the project deleted, so `_exclude` drops every project-owned path
+# then. Keep both lists the same (check.sh deletes each and runs an update).
+_exclude:
+  - "{% if _copier_operation == 'update' %}package.json{% endif %}"
+  - "{% if _copier_operation == 'update' %}bun.lock{% endif %}"
+  - "{% if _copier_operation == 'update' %}tsconfig.json{% endif %}"
+  - "{% if _copier_operation == 'update' %}.oxlintrc.json{% endif %}"
+  - "{% if _copier_operation == 'update' %}oxlint-debt.json{% endif %}"
+  - "{% if _copier_operation == 'update' %}.knip-suppressions.json{% endif %}"
+  - "{% if _copier_operation == 'update' %}knip.config.ts{% endif %}"
+  - "{% if _copier_operation == 'update' %}vite.config.ts{% endif %}"
+  - "{% if _copier_operation == 'update' %}index.html{% endif %}"
+  - "{% if _copier_operation == 'update' %}project.just{% endif %}"
+  - "{% if _copier_operation == 'update' %}README.md{% endif %}"
+  - "{% if _copier_operation == 'update' %}docs/brief.md{% endif %}"
+  - "{% if _copier_operation == 'update' %}docs/shared-modules.md{% endif %}"
+  - "{% if _copier_operation == 'update' %}src/**{% endif %}"
+  - "{% if _copier_operation == 'update' %}public/**{% endif %}"
 _skip_if_exists:
   - package.json
   - bun.lock
