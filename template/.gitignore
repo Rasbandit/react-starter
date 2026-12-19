@@ -3,4 +3,7 @@ dist/
 coverage/
 .claude/settings.local.json
 lefthook-local.yml
+# Vite's local env files hold machine secrets; .env and .env.production are committed and public.
+.env.local
+.env.*.local
 *.tsbuildinfo

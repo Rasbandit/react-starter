@@ -104,6 +104,9 @@ rejects "Clone found" just dup
 reset "$init"; git update-ref refs/remotes/origin/main HEAD
 
 echo "== 9 secret scanning on commit"
+for f in .env.local .env.production.local; do git check-ignore -q "$f" || die "$f is not git-ignored"; done
+git check-ignore -q .env && die ".env must stay committable (it holds public defaults)"
+echo "ok: local env files are git-ignored"
 echo 'clean = 1' > clean.txt
 git add clean.txt
 lefthook run pre-commit --no-auto-install >/dev/null
