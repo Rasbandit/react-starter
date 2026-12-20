@@ -1,5 +1,5 @@
 // Template-owned. Accessibility: axe on every page in tests/pages.ts, at WCAG 2.2 AAA (contrast 7:1 for body text),
-// with each page's dialogs and popups opened too; and no console errors or uncaught exceptions while it loads. Rules a
+// with each page's dialogs and menus opened too; and no console errors or uncaught exceptions while it loads. Rules a
 // page lists under "axe" in debt.json (tests/support/debt.ts) are off for that page.
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
@@ -28,9 +28,9 @@ async function animationsDone(page: Page): Promise<void> {
   });
 }
 
-/** Opens each dialog in turn (one at a time), runs axe on it, and closes it. */
+/** Opens each dialog and menu in turn (one at a time), runs axe on it, and closes it. */
 async function openEach(page: Page, off: readonly string[], i = 0): Promise<string[]> {
-  const openers = page.locator('[data-slot="dialog-trigger"]');
+  const openers = page.locator('[data-slot="dialog-trigger"], [data-slot="menu-trigger"]');
   if (i >= (await openers.count())) {
     return [];
   }
@@ -39,7 +39,7 @@ async function openEach(page: Page, off: readonly string[], i = 0): Promise<stri
   const found = await violations(page, off);
   await page.keyboard.press("Escape");
   await animationsDone(page);
-  return [...found.map((v) => `dialog ${i}: ${v}`), ...(await openEach(page, off, i + 1))];
+  return [...found.map((v) => `popup ${i}: ${v}`), ...(await openEach(page, off, i + 1))];
 }
 
 for (const { path } of PAGES) {
@@ -57,7 +57,7 @@ for (const { path } of PAGES) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
     expect(await violations(page, off), "axe (closed)").toEqual([]);
-    expect(await openEach(page, off), "axe (dialogs open)").toEqual([]);
+    expect(await openEach(page, off), "axe (dialogs and menus open)").toEqual([]);
     expect(errors, "console").toEqual([]);
   });
 }

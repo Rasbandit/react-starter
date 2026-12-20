@@ -9,7 +9,7 @@ test("shows each component group under its own heading", () => {
   const groups = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
   expect(groups).toEqual([
     "Heading, Text, Link, Code",
-    "Button, Dialog, Row, Toasts",
+    "Button, Dialog, Menu, Row, Toasts",
     "Card, Badge, Tabs",
     "Card with actions",
     "Callout, Progress, Spinner",

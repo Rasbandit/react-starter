@@ -16,7 +16,7 @@ interface AppShellProps {
   readonly footer?: ReactNode;
 }
 
-/** The frame of an app with several pages: a top bar (brand, nav, actions), the main content and a footer. */
+/** The frame of an app with several pages: a top bar (brand, nav, actions; on phones the nav scrolls on its own row), the main content and a footer. */
 export function AppShell({
   children,
   brand,

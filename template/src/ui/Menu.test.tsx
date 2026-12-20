@@ -1,0 +1,51 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { LinkProvider, type RenderLink } from "./Link";
+import { Menu } from "./Menu";
+
+afterEach(cleanup);
+
+const renderRouted: RenderLink = ({ children, ...anchor }) => (
+  <a {...anchor} data-router="test">
+    {children}
+  </a>
+);
+
+// jsdom does not show popovers, so what is in an open menu counts as hidden there.
+const item = (name: string) => screen.findByRole("menuitem", { name, hidden: true });
+
+function open(): void {
+  fireEvent.click(screen.getByRole("button", { name: "Ada" }));
+}
+
+test("runs an item's action", async () => {
+  const logOut = vi.fn<() => void>();
+  render(<Menu trigger="Ada" items={[{ label: "Log out", onSelect: logOut }]} />);
+  expect(screen.queryByRole("menuitem", { hidden: true })).toBeNull();
+  open();
+  fireEvent.click(await item("Log out"));
+  expect(logOut).toHaveBeenCalledOnce();
+});
+
+test("renders an href item as a link, through the app's router for a same-site one", async () => {
+  render(
+    <LinkProvider render={renderRouted}>
+      <Menu
+        trigger="Ada"
+        heading="Ada Lovelace"
+        items={[
+          { label: "Rooms", href: "/rooms" },
+          { label: "Docs", href: "https://example.com/docs" },
+        ]}
+      />
+    </LinkProvider>,
+  );
+  open();
+  const rooms = await item("Rooms");
+  expect(rooms.getAttribute("href")).toBe("/rooms");
+  expect(rooms.dataset["router"]).toBe("test");
+  const docs = await item("Docs");
+  expect(docs.getAttribute("href")).toBe("https://example.com/docs");
+  expect(docs.dataset["router"]).toBeUndefined();
+  expect(screen.getByRole("group", { name: "Ada Lovelace", hidden: true })).toBeDefined();
+});

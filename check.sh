@@ -504,6 +504,11 @@ sed -i 's|href="/gallery.html"|href="/missing.html"|' src/App.tsx
 browser_rejects "broken link: /missing.html"
 sed -i 's|^export function App() {|export function App() {\n  console.error("render failed");|' src/App.tsx
 browser_rejects "console error: render failed"
+sed -i 's|  flex-wrap: nowrap;|  flex-wrap: wrap;|' src/ui/shell.css
+browser_rejects "AppShell nav links wrap"
+# The a11y check opens menus too: a faint item shows only while its menu is open.
+printf '[data-ui="menu-content"] [data-ui="menu-item"] {\n  color: var(--color-border);\n}\n' >> src/ui/menu.css
+browser_rejects "popup [0-9]*: color-contrast"
 
 
 # axe reads a dialog's colors only once it has faded in (CI failed on the close button mid-fade).

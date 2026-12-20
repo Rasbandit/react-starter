@@ -1,0 +1,45 @@
+/* Menu: the trigger wears the button look (button.css); the items pop over the page. */
+[data-ui="menu-content"] {
+  z-index: var(--layer-overlay);
+  min-width: var(--anchor-width);
+  max-width: var(--size-screen-inset-width);
+  max-height: var(--available-height);
+  margin: var(--space-none);
+  padding: var(--space-xs);
+  overflow: auto;
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-background);
+  color: var(--color-foreground);
+  box-shadow: var(--shadow-lg);
+}
+
+[data-ui="menu-item"] {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-control-md);
+  padding: var(--space-none) var(--space-md);
+  border-radius: var(--radius-sm);
+  color: var(--color-foreground);
+  text-decoration-line: none;
+  cursor: pointer;
+}
+
+[data-ui="menu-item"][data-highlighted] {
+  background: var(--color-secondary);
+}
+
+[data-ui="menu-item"][data-tone="danger"] {
+  color: var(--color-danger-on-surface);
+}
+
+[data-ui="menu-item"][data-pending] {
+  cursor: progress;
+}
+
+[data-ui="menu-heading"] {
+  padding: var(--space-xs) var(--space-md);
+  color: var(--color-muted-foreground);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
