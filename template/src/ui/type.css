@@ -1,7 +1,10 @@
 /* Heading, Text and Link. Sizes, weights and colors come from tokens.css. */
+
+/* A word longer than the line (a long name, a URL) breaks instead of pushing the page sideways on a phone. */
 [data-ui="heading"],
 [data-ui="text"] {
   margin: var(--space-none);
+  overflow-wrap: break-word;
 }
 
 [data-ui="heading"] {

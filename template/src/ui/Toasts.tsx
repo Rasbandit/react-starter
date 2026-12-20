@@ -30,7 +30,7 @@ interface ToastsProps {
   readonly label?: string;
 }
 
-/** Where `notify()` shows its toasts: place it once, at the end of the app. The newest is at the bottom. */
+/** Where `notify()` shows its toasts: place it once, at the end of the app. The newest is on top. */
 export function Toasts({ label = "Notifications" }: ToastsProps) {
   return (
     <ToastRegion

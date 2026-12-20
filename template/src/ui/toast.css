@@ -4,11 +4,18 @@
   inset-inline-end: var(--space-md);
   bottom: var(--space-md);
   z-index: var(--layer-toast);
+  width: var(--size-toast);
+  max-width: var(--size-screen-inset-width);
+}
+
+/* ui-sdk's list of toasts inside the region. */
+[data-ui="toasts"] [data-slot="toast-list"] {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-  width: var(--size-toast);
-  max-width: var(--size-screen-inset-width);
+  margin: var(--space-none);
+  padding: var(--space-none);
+  list-style: none;
 }
 
 [data-ui="toast"] {
