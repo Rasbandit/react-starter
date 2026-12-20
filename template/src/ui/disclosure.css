@@ -1,0 +1,38 @@
+/* Disclosure: a quiet button with a turning mark, the panel under it. */
+[data-ui="disclosure-trigger"] {
+  display: inline-flex;
+  gap: var(--space-sm);
+  align-items: center;
+  min-height: var(--size-control-sm);
+  padding: var(--space-none);
+  border: none;
+  background: transparent;
+  color: var(--color-foreground);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+[data-ui="disclosure-mark"] {
+  width: var(--size-dot);
+  height: var(--size-dot);
+  border-right: var(--size-focus) solid currentcolor;
+  border-bottom: var(--size-focus) solid currentcolor;
+  rotate: -45deg;
+}
+
+[data-ui="disclosure-trigger"][data-open] [data-ui="disclosure-mark"] {
+  rotate: 45deg;
+}
+
+[data-ui="disclosure-panel"] {
+  padding-block: var(--space-sm);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-ui="disclosure-mark"] {
+    transition-duration: var(--duration-fast);
+    transition-property: rotate;
+    transition-timing-function: var(--ease-standard);
+  }
+}

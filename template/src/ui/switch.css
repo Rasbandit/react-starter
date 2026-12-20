@@ -1,8 +1,14 @@
+/* A control before its label in one row: Switch, Checkbox, a choice of a RadioGroup or CheckboxGroup. */
 [data-ui="field"][data-layout="inline"] {
   display: grid;
   grid-template-columns: auto 1fr;
   column-gap: var(--space-sm);
   align-items: center;
+  min-height: var(--size-control-sm);
+}
+
+[data-ui="field"][data-layout="inline"] > [data-ui="field-label"] {
+  cursor: pointer;
 }
 
 [data-ui="field"][data-layout="inline"] [data-ui="field-description"] {

@@ -1,18 +1,26 @@
+/* Badge: the tone (tone.css) gives its colors; "tint" is the accent with no status meaning. */
 [data-ui="badge"] {
   display: inline-flex;
+  gap: var(--space-xs);
   align-items: center;
   padding: var(--space-2xs) var(--space-sm);
+  border-width: var(--size-border);
+  border-style: solid;
   border-radius: var(--radius-full);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
+  white-space: nowrap;
 }
 
-[data-ui="badge"][data-variant="neutral"] {
-  border: var(--size-border) solid var(--color-border);
-  color: var(--color-foreground);
-}
-
-[data-ui="badge"][data-variant="tint"] {
+[data-ui="badge"][data-tone="tint"] {
+  border-color: var(--color-tint);
   background: var(--color-tint);
   color: var(--color-tint-foreground);
+}
+
+[data-ui="badge-dot"] {
+  width: var(--size-dot);
+  height: var(--size-dot);
+  border-radius: var(--radius-full);
+  background: currentcolor;
 }

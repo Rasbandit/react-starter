@@ -1,0 +1,15 @@
+/* Callout: the tone (tone.css) gives the ground, text and the strong edge at the start. */
+[data-ui="callout"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border-width: var(--size-border);
+  border-style: solid;
+  border-inline-start-width: var(--size-focus);
+  border-radius: var(--radius-md);
+}
+
+[data-ui="callout-title"] {
+  font-weight: var(--font-weight-bold);
+}

@@ -21,6 +21,17 @@ const validator = new HtmlValidate({
     "require-sri": "off",
     // ui-sdk hides its native form inputs with inline styles; app code cannot set one (oxlint forbids the prop).
     "no-inline-style": "off",
+    // The kit wraps ui-sdk, which builds these widgets on ARIA roles (a button with role="checkbox", a div with
+    // role="progressbar") with tested keyboard and screen reader behaviour; axe still checks them at AAA.
+    "prefer-native-element": ["error", { exclude: ["checkbox", "radio", "progressbar", "list"] }],
+    // ui-sdk's markup also repeats implicit roles (role="slider" on a range input, role="status" on an output) and
+    // writes role="presentation", the older name of role="none": both are what the ARIA spec allows. Its password
+    // input carries autocapitalize, which browsers ignore there. App code renders no inputs of its own (oxlint).
+    "no-redundant-role": "off",
+    "presentation-role-style": "off",
+    "input-attributes": "off",
+    // The checkboxes of a CheckboxGroup submit under one name, as HTML forms intend.
+    "form-dup-name": ["error", { shared: ["radio", "checkbox", "button", "reset", "submit"] }],
   },
 });
 

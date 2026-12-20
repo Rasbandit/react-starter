@@ -1,0 +1,25 @@
+/* List: gaps come from layout.css (data-gap); the variant sets markers or dividers. */
+[data-ui="list"] {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-none);
+  padding: var(--space-none);
+}
+
+[data-ui="list"][data-variant="plain"],
+[data-ui="list"][data-variant="divided"] {
+  list-style: none;
+}
+
+[data-ui="list"][data-variant="marker"] {
+  padding-inline-start: var(--space-lg);
+}
+
+[data-ui="list"][data-variant="divided"] [data-ui="list-item"] {
+  padding-block: var(--space-sm);
+  border-bottom: var(--size-border) solid var(--color-border);
+}
+
+[data-ui="list"][data-variant="divided"] [data-ui="list-item"]:last-child {
+  border-bottom: none;
+}

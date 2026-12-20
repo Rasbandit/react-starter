@@ -1,0 +1,58 @@
+/* FileField: a dashed drop zone with its browse button, then the chosen files. */
+[data-ui="file"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+[data-ui="file-dropzone"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: center;
+  justify-content: center;
+  min-height: var(--size-dropzone);
+  padding: var(--space-md);
+  border-width: var(--size-focus);
+  border-style: dashed;
+  border-color: var(--color-input);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-muted-foreground);
+  text-align: center;
+}
+
+[data-ui="file-dropzone"][data-drag-accept] {
+  border-color: var(--color-primary);
+  background: var(--color-tint);
+  color: var(--color-tint-foreground);
+}
+
+[data-ui="file-dropzone"][data-drag-reject] {
+  border-color: var(--color-danger);
+  background: var(--color-danger-surface);
+  color: var(--color-danger-on-surface);
+}
+
+[data-ui="file-list"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+[data-ui="file-item"] {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+}
+
+[data-ui="file-name"] {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+[data-ui="file-size"] {
+  color: var(--color-muted-foreground);
+  font-size: var(--font-size-sm);
+}

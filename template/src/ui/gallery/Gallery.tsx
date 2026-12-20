@@ -1,8 +1,9 @@
-import { Heading } from "../Heading";
-import { Section } from "../Section";
-import { Text } from "../Text";
 import { ActionSamples } from "./ActionSamples";
+import { ChoiceSamples } from "./ChoiceSamples";
+import { DataSamples } from "./DataSamples";
+import { FeedbackSamples } from "./FeedbackSamples";
 import { FormSamples } from "./FormSamples";
+import { GalleryShell } from "./GalleryShell";
 import { SurfaceSamples } from "./SurfaceSamples";
 import { TypeSamples } from "./TypeSamples";
 
@@ -12,15 +13,14 @@ import { TypeSamples } from "./TypeSamples";
  */
 export function Gallery() {
   return (
-    <Section label="Gallery" width="text">
-      <Heading level={1}>Gallery</Heading>
-      <Text variant="lead">
-        Every shared component and variant. Every block is a Stack in one Section.
-      </Text>
+    <GalleryShell>
       <TypeSamples />
       <ActionSamples />
       <SurfaceSamples />
+      <FeedbackSamples />
+      <DataSamples />
       <FormSamples />
-    </Section>
+      <ChoiceSamples />
+    </GalleryShell>
   );
 }

@@ -1,14 +1,26 @@
 [
   {
-    "name": "JavaScript, all pages (brotli)",
-    "path": "dist/assets/*.js",
+    "name": "JavaScript, app pages (brotli)",
+    "path": ["dist/assets/*.js", "!dist/assets/gallery-*.js"],
     "limit": "170 kB",
     "brotli": true
   },
   {
-    "name": "CSS, all pages (brotli)",
-    "path": "dist/assets/*.css",
+    "name": "CSS, app pages (brotli)",
+    "path": ["dist/assets/*.css", "!dist/assets/gallery-*.css"],
     "limit": "4 kB",
+    "brotli": true
+  },
+  {
+    "name": "JavaScript, the gallery's own chunk (brotli)",
+    "path": "dist/assets/gallery-*.js",
+    "limit": "120 kB",
+    "brotli": true
+  },
+  {
+    "name": "CSS, the gallery's own chunk (brotli)",
+    "path": "dist/assets/gallery-*.css",
+    "limit": "3 kB",
     "brotli": true
   }
 ]

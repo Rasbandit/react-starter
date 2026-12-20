@@ -1,0 +1,71 @@
+/* AppShell: a top bar that wraps on a narrow screen, the main content, a footer. */
+[data-ui="shell"] {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--size-screen-height);
+}
+
+[data-ui="shell-bar"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-lg);
+  align-items: center;
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: var(--size-border) solid var(--color-border);
+  background: var(--color-surface);
+}
+
+[data-ui="shell-brand"] {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+
+[data-ui="shell-brand"] [data-ui="link"] {
+  color: var(--color-foreground);
+  text-decoration-line: none;
+}
+
+[data-ui="shell-nav"] {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+[data-ui="shell-nav"] [data-ui="link"] {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-control-md);
+  padding: var(--space-none) var(--space-sm);
+  border-radius: var(--radius-md);
+  color: var(--color-foreground);
+  text-decoration-line: none;
+}
+
+[data-ui="shell-nav"] [data-ui="link"]:hover,
+[data-ui="shell-nav"] [data-ui="link"]:focus {
+  background: var(--color-secondary);
+}
+
+[data-ui="shell-nav"] [data-ui="link"][aria-current="page"] {
+  background: var(--color-tint);
+  color: var(--color-tint-foreground);
+  font-weight: var(--font-weight-medium);
+}
+
+[data-ui="shell-actions"] {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+}
+
+[data-ui="shell-main"] {
+  flex: 1;
+}
+
+[data-ui="shell-footer"] {
+  padding: var(--space-sm) var(--space-md);
+  border-top: var(--size-border) solid var(--color-border);
+  color: var(--color-muted-foreground);
+  font-size: var(--font-size-sm);
+}

@@ -1,0 +1,30 @@
+/* Status tones, shared by Badge, Callout and toasts: each wears data-tone. A pale ground, 7:1 text, a strong edge. */
+[data-tone="neutral"] {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-foreground);
+}
+
+[data-tone="info"] {
+  border-color: var(--color-info);
+  background: var(--color-info-surface);
+  color: var(--color-info-foreground);
+}
+
+[data-tone="success"] {
+  border-color: var(--color-success);
+  background: var(--color-success-surface);
+  color: var(--color-success-foreground);
+}
+
+[data-tone="warning"] {
+  border-color: var(--color-warning);
+  background: var(--color-warning-surface);
+  color: var(--color-warning-foreground);
+}
+
+[data-tone="danger"] {
+  border-color: var(--color-danger);
+  background: var(--color-danger-surface);
+  color: var(--color-danger-on-surface);
+}

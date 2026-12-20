@@ -56,3 +56,18 @@
 [data-ui="link"]:focus {
   color: var(--color-primary-hover);
 }
+
+[data-ui="link"][aria-current="page"] {
+  font-weight: var(--font-weight-bold);
+  text-decoration-line: none;
+}
+
+[data-ui="code"] {
+  padding: var(--space-2xs) var(--space-xs);
+  border-radius: var(--radius-sm);
+  background: var(--color-secondary);
+  color: var(--color-secondary-foreground);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}

@@ -9,7 +9,10 @@ interface SwitchProps {
   readonly name: string;
   readonly description?: string;
   readonly defaultChecked?: boolean;
+  /** With onCheckedChange, the switch is controlled. */
+  readonly checked?: boolean;
   readonly onCheckedChange?: (checked: boolean) => void;
+  readonly disabled?: boolean;
 }
 
 /** A setting that takes effect as soon as it changes. */
