@@ -5,6 +5,9 @@ import { Menu } from "./Menu";
 
 afterEach(cleanup);
 
+// jsdom has no layout, so no scrollIntoView; an open menu scrolls its highlighted item into view.
+Element.prototype.scrollIntoView = () => undefined;
+
 const renderRouted: RenderLink = (props) => (
   <a href={props.href} data-ui={props["data-ui"]} data-router="test">
     {props.children}
