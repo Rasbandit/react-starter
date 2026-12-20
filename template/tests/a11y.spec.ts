@@ -18,6 +18,16 @@ async function violations(page: Page, off: readonly string[]): Promise<string[]>
   );
 }
 
+/** Waits for the page's finite animations and transitions (a dialog fading in): axe reads colors mid-fade otherwise. */
+async function animationsDone(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const running = document
+      .getAnimations()
+      .filter((a) => a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY);
+    await Promise.allSettled(running.map((a) => a.finished));
+  });
+}
+
 /** Opens each dialog in turn (one at a time), runs axe on it, and closes it. */
 async function openEach(page: Page, off: readonly string[], i = 0): Promise<string[]> {
   const openers = page.locator('[data-slot="dialog-trigger"]');
@@ -25,8 +35,10 @@ async function openEach(page: Page, off: readonly string[], i = 0): Promise<stri
     return [];
   }
   await openers.nth(i).click();
+  await animationsDone(page);
   const found = await violations(page, off);
   await page.keyboard.press("Escape");
+  await animationsDone(page);
   return [...found.map((v) => `dialog ${i}: ${v}`), ...(await openEach(page, off, i + 1))];
 }
 

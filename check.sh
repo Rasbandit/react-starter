@@ -467,6 +467,13 @@ sed -i 's|^export function App() {|export function App() {\n  console.error("ren
 browser_rejects "console error: render failed"
 
 
+# axe reads a dialog's colors only once it has faded in (CI failed on the close button mid-fade).
+sed -i 's|--duration-fast: 150ms;|--duration-fast: 3000ms;|' src/styles/tokens.css
+just build >/dev/null 2>&1
+just browser >/dev/null || { just browser; die "axe checked a dialog before its fade-in finished"; }
+echo "ok: with a 3 s dialog fade, axe waits for it"
+reset "$init"
+
 echo "== 22b browser debt: a page origin/main has may list the checks it fails for now"
 sed -i 's|--color-muted-foreground: oklch(40% 0.02 265deg);|--color-muted-foreground: oklch(75% 0.02 265deg);|' src/styles/tokens.css
 echo '{"pages": {"/": {"axe": ["color-contrast"]}, "/gallery.html": {"axe": ["color-contrast"]}}}' > debt.json

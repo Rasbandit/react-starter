@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The accessibility check waits for a dialog to finish fading in before axe reads its colors (CI failed on the dialog close button mid-fade).
 - Debt mode for every gate, so an adopted app passes `just check` and `react-ci.yml`: `just debt` also writes format debt (`.prettierignore`) and CSS and UI kit debt (`debt.json` `"stylelint"`, `"ui"`); browser and Lighthouse debt per page (`debt.json` `"pages"`) and a reasoned `bun audit` list (`debt.json` `"audit"`, `scripts/audit.sh`) are written by hand. `just config-check` takes only exact files `origin/main` already has, so new files get every rule; ui-check and audit fail on entries that no longer apply.
 - `.gitignore` is project-owned; the template's lines live in `.config/gitignore` and `just setup` adds the missing ones (adopting no longer overwrites the app's `.gitignore`). `.lighthouseci/` is ignored. Upgrade: `uvx copier update`, then `just setup`.
 - ui-check skips comments, flags everyday color words (`"red"`, `"tan"`) only as a color property's value, and bans `createElement`, the JSX runtime and capitalized aliases of banned tags outside `src/ui` (issue 3). It drops `.styl`, which typos flags.
