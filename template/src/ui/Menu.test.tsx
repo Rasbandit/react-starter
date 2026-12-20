@@ -19,14 +19,15 @@ const places = [
   { label: "Docs", href: "https://example.com/docs" },
 ];
 
+const logOut = vi.fn<() => void>();
+const actions = [{ label: "Log out", onSelect: logOut }];
+
 function open(): void {
   fireEvent.click(screen.getByRole("button", { name: "Ada" }));
 }
 
 test("runs an item's action", async () => {
-  const logOut = vi.fn<() => void>();
-  const items = [{ label: "Log out", onSelect: logOut }];
-  render(<Menu trigger="Ada" items={items} />);
+  render(<Menu trigger="Ada" items={actions} />);
   expect(screen.queryByRole("menuitem", { hidden: true })).toBeNull();
   open();
   fireEvent.click(await item("Log out"));
