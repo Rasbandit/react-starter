@@ -10,15 +10,16 @@ import { Toasts } from "../Toasts";
 
 const nav = (
   <>
-    <Link href="#type" current="page">
-      Type
-    </Link>
+    <Link href="#type">Type</Link>
     <Link href="#buttons">Actions</Link>
     <Link href="#feedback">Feedback</Link>
     <Link href="#data">Data</Link>
     <Link href="#forms">Forms</Link>
     <Link href="#choices">Choices</Link>
-    <Link href="#menus">Menus</Link>
+    {/* The last link is current, so on a phone the nav row starts scrolled to it. */}
+    <Link href="#menus" current="page">
+      Menus
+    </Link>
   </>
 );
 

@@ -52,7 +52,9 @@ test("frames the page with banner, nav and main landmarks, the current page mark
   expect(screen.getByRole("banner")).toBeDefined();
   expect(screen.getByRole("main")).toBeDefined();
   const nav = screen.getByRole("navigation", { name: "Gallery sections" });
-  expect(within(nav).getByRole("link", { name: "Type" }).getAttribute("aria-current")).toBe("page");
+  expect(within(nav).getByRole("link", { name: "Menus" }).getAttribute("aria-current")).toBe(
+    "page",
+  );
   expect(within(nav).getByRole("link", { name: "Data" }).getAttribute("aria-current")).toBeNull();
 });
 

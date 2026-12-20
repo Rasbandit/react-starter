@@ -506,6 +506,8 @@ sed -i 's|^export function App() {|export function App() {\n  console.error("ren
 browser_rejects "console error: render failed"
 sed -i 's|  flex-wrap: nowrap;|  flex-wrap: wrap;|' src/ui/shell.css
 browser_rejects "AppShell nav links wrap"
+sed -i 's|shown.current = revealCurrent(navRef.current, shown.current);|shown.current = null;|' src/ui/AppShell.tsx
+browser_rejects "AppShell current nav link scrolled out of view"
 # The a11y check opens menus too: a faint item shows only while its menu is open.
 printf '[data-ui="menu-content"] [data-ui="menu-item"] {\n  color: var(--color-border);\n}\n' >> src/ui/menu.css
 browser_rejects "popup [0-9]*: color-contrast"
