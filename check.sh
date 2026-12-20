@@ -377,6 +377,14 @@ echo 'vite.config.ts' >> .prettierignore
 add 'export const   spaced = 1;' src/vite.config.ts
 rejects "vite.config.ts also covers src/vite.config.ts" just config-check; reset "$debt"
 echo "ok: a debt entry at the root may not cover a same-named file in a folder"
+# Page and UI kit debt match the exact path, so "/" (index.html) next to docs/index.html is fine.
+mkdir -p docs && add '<!doctype html>' docs/index.html && commit "chore: docs page"
+git update-ref refs/remotes/origin/main HEAD
+jq '.pages = {"/": {"fit": true}}' debt.json > x.json && mv x.json debt.json
+just config-check >"$log" 2>&1 || { tail -5 "$log"; die "config-check refused page debt for / because docs/index.html exists"; }
+git update-ref refs/remotes/origin/main "$debt~1"
+echo "ok: page debt for / is not refused because a folder holds another index.html"
+reset "$debt"
 git rm -q src/legacy.css && sed -i '/legacy.css/d' src/main.tsx
 rejects "ui.stylesheets lists src/legacy.css, which passes now" just ui-check
 echo "ok: a debt entry that passes now must be removed (the list only shrinks)"
