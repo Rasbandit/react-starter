@@ -47,7 +47,7 @@ if ((${#unformatted[@]})); then
   { [[ ! -e .prettierignore ]] || cat .prettierignore; printf '%s\n' "${unformatted[@]}"; } | sort -u > .prettierignore.tmp
   mv .prettierignore.tmp .prettierignore
 fi
-stylelint --allow-empty-input -f json -o node_modules/.stylelint-report.json 'src/**/*.css' >/dev/null || true
+stylelint --allow-empty-input -f json -o node_modules/.stylelint-report.json 'src/**/*.css' >/dev/null 2>&1 || true
 scripts/ui-check.sh --list > node_modules/.ui-report.tsv
 script=$(cat <<'JS'
   const file = Bun.file("debt.json");
@@ -68,11 +68,11 @@ script=$(cat <<'JS'
   const sorted = (m) => Object.fromEntries([...m].sort().map(([k, v]) => [k, [...v].sort()]));
   const next = { ...debt, stylelint: sorted(css), ui: sorted(Object.entries(ui)) };
   for (const k of ["stylelint", "ui"]) if (!Object.keys(next[k]).length) delete next[k];
-  if (Object.keys(next).length || (await file.exists())) await Bun.write("debt.json", `${JSON.stringify(next, null, 2)}\n`);
+  await Bun.write("debt.json", `${JSON.stringify(next, null, 2)}\n`);
 JS
 )
 bun -e "$script"
-[[ ! -e debt.json ]] || oxfmt debt.json
+oxfmt debt.json
 echo "debt: $(jq '.overrides | length' oxlint-debt.json) lint rules listed in oxlint-debt.json" >&2
 [[ ! -e .prettierignore ]] || echo "debt: $(wc -l < .prettierignore) unformatted files listed in .prettierignore" >&2
-[[ ! -e debt.json ]] || echo "debt: debt.json lists $(jq '[.stylelint // {}, .ui // {} | .[] | length] | add // 0' debt.json) CSS and UI kit entries" >&2
+echo "debt: debt.json lists $(jq '[.stylelint // {}, .ui // {} | .[] | length] | add // 0' debt.json) CSS and UI kit entries" >&2

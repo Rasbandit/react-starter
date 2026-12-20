@@ -1,7 +1,7 @@
 // Template-owned CSS lint (`just lint-css`). CSS lives only in src/ui/ (components) and src/styles/tokens.css (the
 // design values); `just ui-check` fails on CSS anywhere else. Components read tokens: a literal color, size, space,
 // radius, shadow, font or layer outside tokens.css fails here.
-import { existsSync, readFileSync } from "node:fs";
+import debt from "./debt.json" with { type: "json" };
 
 const TOKENS = "src/styles/tokens.css";
 const BASE = "src/ui/base.css";
@@ -33,8 +33,9 @@ const TOKEN_PROPERTIES = [
  * only. The project-owned debt.json maps a rule to its files ({"stylelint": {"color-no-hex": ["src/index.css"]}});
  * `just config-check` keeps those exact, existing paths.
  */
-const DEBT_FILE = new URL("debt.json", import.meta.url);
-const DEBT = existsSync(DEBT_FILE) ? (JSON.parse(readFileSync(DEBT_FILE, "utf8")).stylelint ?? {}) : {};
+/** @type {{ stylelint?: Record<string, string[]> }} */
+const DEBT_FILE = debt;
+const DEBT = DEBT_FILE.stylelint ?? {};
 
 /** @type {import("stylelint").Config} */
 export default {

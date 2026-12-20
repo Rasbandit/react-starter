@@ -307,7 +307,8 @@ echo "ok: with the upgrade steps (vite.config.ts, index.html, tsconfig.json, jus
 echo "== 14 debt mode"
 just debt >/dev/null 2>&1
 git diff --exit-code oxlint-debt.json
-[[ -e debt.json || -e .prettierignore ]] && die "just debt wrote debt for a clean project"
+git diff --exit-code debt.json || die "just debt wrote debt for a clean project"
+[[ -e .prettierignore ]] && die "just debt listed unformatted files in a clean project"
 # An existing app's files, already on origin/main: unformatted, failing lint, CSS and UI kit rules.
 legacy=$'export function show(v: unknown): void {\n  console.log(v);\n}\nexport const legacyName = 1;\nexport const   theme = { color: "#ff0066" };'
 add "$legacy" src/legacy.ts

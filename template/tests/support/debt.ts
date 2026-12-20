@@ -2,22 +2,19 @@
 // path from tests/pages.ts to the checks it may fail for now. `fit` and `links`: true skips them; `axe` and `html` list
 // the rule ids that are off; `lighthouse` lists the assertions that are off (scripts/lighthouse.sh). `just config-check`
 // keeps the shape and refuses a page that is new.
-import { existsSync, readFileSync } from "node:fs";
+import debt from "../../debt.json" with { type: "json" };
 
 export interface PageDebt {
-  readonly fit?: true;
-  readonly links?: true;
+  readonly fit?: boolean;
+  readonly links?: boolean;
   readonly axe?: readonly string[];
   readonly html?: readonly string[];
   readonly lighthouse?: readonly string[];
 }
 
-const FILE = new URL("../../debt.json", import.meta.url);
-const PAGES: Readonly<Record<string, PageDebt>> = existsSync(FILE)
-  ? ((JSON.parse(readFileSync(FILE, "utf8")) as { pages?: Record<string, PageDebt> }).pages ?? {})
-  : {};
+const FILE: { readonly pages?: Readonly<Record<string, PageDebt>> } = debt;
 
 /** The debt of one page; none for a page debt.json does not list. */
 export function pageDebt(path: string): PageDebt {
-  return PAGES[path] ?? {};
+  return FILE.pages?.[path] ?? {};
 }
