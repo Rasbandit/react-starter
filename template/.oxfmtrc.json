@@ -1,5 +1,9 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "printWidth": 100,
+  "useTabs": false,
+  "tabWidth": 2,
+  "endOfLine": "lf",
+  "insertFinalNewline": true,
   "ignorePatterns": ["*.md", ".copier-answers.yml", "bun.lock"]
 }

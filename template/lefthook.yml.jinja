@@ -4,6 +4,7 @@
 # This app lives in {{ dir }}, so lefthook reads the repo root's lefthook.yml. Add there:
 #   extends:
 #     - {{ dir }}lefthook.yml
+# A root job with the same name (gitleaks, commit-msg) merges with this file's, so it runs once.
 {%- endif %}
 pre-commit:
   jobs:
@@ -27,6 +28,8 @@ pre-push:
 {%- if dir %}
       root: {{ dir }}
 {%- endif %}
+      # Only when the push changes this app's files (a server-only push skips it).
+      glob: "*.{js,jsx,ts,tsx,mjs,mts,json,jsonc,css,html}"
       run: just typecheck lint lint-css ui-check
 commit-msg:
   jobs:

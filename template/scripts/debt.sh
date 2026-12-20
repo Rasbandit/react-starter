@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Debt mode: adopt the strict gates in an existing app. Each lint rule a file fails today is turned
-# off for that file only, in oxlint-debt.json (entries already there are kept), and knip's current
-# findings are recorded in .knip-suppressions.json. Then `just lint` and `just unused` pass, new
-# files get every rule, and each debt entry can be paid off one at a time.
+# Debt mode: adopt the strict gates in an existing app. What each file fails today is listed for that
+# file only (entries already there are kept): lint rules in oxlint-debt.json, knip's findings in
+# .knip-suppressions.json, unformatted files in .prettierignore (oxfmt and the format hooks skip
+# them), CSS rules under "stylelint" and UI kit rules under "ui" in debt.json. Then those gates
+# pass, new files get every rule (`just config-check` takes only files `origin/main` already has),
+# and each entry can be paid off one at a time. Browser and audit debt are written by hand, with a
+# reason (README: debt mode).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 report=node_modules/.oxlint-report.json
@@ -38,4 +41,38 @@ REPORT=$report bun -e "$script"
 oxfmt oxlint-debt.json
 knip --treat-config-hints-as-errors --include-entry-exports --suppress-all
 [[ ! -e .knip-suppressions.json ]] || oxfmt .knip-suppressions.json
+# Unformatted files: formatting them would mark every line changed (and fail coverage-changed).
+mapfile -t unformatted < <(oxfmt --list-different . || true)
+if ((${#unformatted[@]})); then
+  { [[ ! -e .prettierignore ]] || cat .prettierignore; printf '%s\n' "${unformatted[@]}"; } | sort -u > .prettierignore.tmp
+  mv .prettierignore.tmp .prettierignore
+fi
+stylelint --allow-empty-input -f json -o node_modules/.stylelint-report.json 'src/**/*.css' >/dev/null || true
+scripts/ui-check.sh --list > node_modules/.ui-report.tsv
+script=$(cat <<'JS'
+  const file = Bun.file("debt.json");
+  const debt = (await file.exists()) ? await file.json() : {};
+  const cwd = `${process.cwd()}/`;
+  const css = new Map(Object.entries(debt.stylelint ?? {}).map(([r, fs]) => [r, new Set(fs)]));
+  for (const { source, warnings } of await Bun.file("node_modules/.stylelint-report.json").json()) {
+    for (const { rule } of warnings) {
+      if (rule === "CssSyntaxError") continue; // a parse error is fixed, not listed
+      css.set(rule, (css.get(rule) ?? new Set()).add(source.replace(cwd, "")));
+    }
+  }
+  const ui = {};
+  for (const line of (await Bun.file("node_modules/.ui-report.tsv").text()).split("\n").filter(Boolean)) {
+    const [kind, f] = line.split("\t");
+    (ui[kind] ??= []).push(f);
+  }
+  const sorted = (m) => Object.fromEntries([...m].sort().map(([k, v]) => [k, [...v].sort()]));
+  const next = { ...debt, stylelint: sorted(css), ui: sorted(Object.entries(ui)) };
+  for (const k of ["stylelint", "ui"]) if (!Object.keys(next[k]).length) delete next[k];
+  if (Object.keys(next).length || (await file.exists())) await Bun.write("debt.json", `${JSON.stringify(next, null, 2)}\n`);
+JS
+)
+bun -e "$script"
+[[ ! -e debt.json ]] || oxfmt debt.json
 echo "debt: $(jq '.overrides | length' oxlint-debt.json) lint rules listed in oxlint-debt.json" >&2
+[[ ! -e .prettierignore ]] || echo "debt: $(wc -l < .prettierignore) unformatted files listed in .prettierignore" >&2
+[[ ! -e debt.json ]] || echo "debt: debt.json lists $(jq '[.stylelint // {}, .ui // {} | .[] | length] | add // 0' debt.json) CSS and UI kit entries" >&2

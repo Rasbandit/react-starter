@@ -30,6 +30,7 @@ config-check:
 fmt:
     oxfmt .
 
+# Files listed in .prettierignore (format debt, `just debt`) are skipped.
 fmt-check:
     oxfmt --check .
 
@@ -81,11 +82,12 @@ browser:
 
 # Lighthouse budgets on the built app (.config/lighthouserc.json): performance, accessibility, layout shift, weight.
 lighthouse:
-    lhci autorun --config=.config/lighthouserc.json
+    scripts/lighthouse.sh
 
-# Known vulnerabilities (high and critical) in installed packages. Needs the network; CI runs it.
+# Known vulnerabilities (high and critical) in installed packages, less debt.json's reasoned "audit"
+# list. Needs the network; CI runs it.
 audit:
-    bun audit --audit-level=high
+    scripts/audit.sh
 
 # The ui-sdk skill for Claude Code, from the installed package (so it matches its version). Git-ignored.
 skills:

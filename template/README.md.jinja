@@ -12,7 +12,7 @@ Update from the starter: `uvx copier update`, then `just setup && just check`.
 ## In the monorepo
 This app lives in `{{ repo_subdir }}/`. Three files at the repo root wire it in (they belong to the repo, not to this app):
 
-- `lefthook.yml`: `extends: [{{ repo_subdir }}/lefthook.yml]`, then `lefthook install` at the root.
+- `lefthook.yml`: `extends: [{{ repo_subdir }}/lefthook.yml]`, then `lefthook install` at the root. Root jobs named `gitleaks` and `commit-msg` merge with this app's (they run once). This app does not install lefthook itself.
 - `.github/workflows/<name>.yml`: a job that calls the starter's CI in this folder:
   ```yaml
   {{ project_name }}:

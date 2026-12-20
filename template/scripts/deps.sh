@@ -2,6 +2,9 @@
 # The template's packages must be in package.json and installed at a version inside the template's
 # range: .config/deps.json (runtime: React, ui-sdk) and .config/dev-deps.json (tools). package.json
 # is project-owned, so `copier update` cannot add them.
+# A subfolder app (web/ in a monorepo) gets its git hooks from the repo root's lefthook, so it must
+# not list lefthook (knip would call it unused, and its postinstall would hook the app folder), and
+# it needs "trustedDependencies": [] so bun runs no package's install scripts by default.
 # Usage: deps.sh          add or raise what is missing (bun add, bun add -d)
 #        deps.sh --check  fail and list what is missing
 set -euo pipefail
@@ -10,6 +13,7 @@ cd "$(dirname "$0")/.."
 # out of range.
 script=$(cat <<'JS'
   const want = await Bun.file(process.argv[1]).json();
+  if (process.env.SUBFOLDER) delete want.lefthook;
   const pkg = await Bun.file("package.json").json();
   const have = { ...pkg.dependencies, ...pkg.devDependencies };
   for (const [name, range] of Object.entries(want)) {
@@ -21,7 +25,28 @@ script=$(cat <<'JS'
   }
 JS
 )
+subfolder=$(git rev-parse --show-prefix 2>/dev/null || true)
+export SUBFOLDER=$subfolder
 status=0
+if [[ -n $subfolder ]]; then
+  if jq -e '.devDependencies.lefthook or .dependencies.lefthook' package.json >/dev/null; then
+    if [[ ${1:-} == --check ]]; then
+      echo "lefthook: the repo root's lefthook runs this subfolder app's hooks; remove it (run 'just deps')" >&2
+      status=1
+    else
+      bun remove lefthook
+    fi
+  fi
+  if ! jq -e '.trustedDependencies == []' package.json >/dev/null; then
+    if [[ ${1:-} == --check ]]; then
+      echo 'package.json: a subfolder app needs "trustedDependencies": [] (run '"'just deps'"')' >&2
+      status=1
+    else
+      jq '.trustedDependencies = []' package.json > package.json.tmp && mv package.json.tmp package.json
+      echo 'deps: set "trustedDependencies": [] in package.json' >&2
+    fi
+  fi
+fi
 for list in .config/deps.json .config/dev-deps.json; do
   out=$(bun -e "$script" "$list")
   [[ -n $out ]] || continue
