@@ -186,6 +186,19 @@ just config-check >/dev/null || die "seeds.sh did not restore the .gitignore lin
 grep -qx '# mine' .gitignore || die "seeds.sh dropped the project's own .gitignore line"
 echo "ok: just setup adds a missing template line to the project-owned .gitignore and keeps the project's lines"
 reset "$init"
+# Many editors leave no final newline; an appended line must not glue onto the project's last one
+# (secrets.jsoncoverage/ would stop ignoring secrets.json).
+sed -i '/^.lighthouseci\/$/d' .gitignore
+printf 'secrets.json' >> .gitignore
+scripts/seeds.sh >/dev/null
+{ grep -qx 'secrets.json' .gitignore && grep -qx '.lighthouseci/' .gitignore; } || { cat .gitignore; die "seeds.sh glued a template line onto the project's last .gitignore line"; }
+echo "ok: seeds.sh keeps the last .gitignore line whole when it has no newline"
+reset "$init"
+# oxlint, oxfmt and knip skip a tracked file that .gitignore matches, so a new file could hide there.
+echo 'src/hidden/' >> .gitignore
+mkdir -p src/hidden && add 'export const   hidden = 1;' src/hidden/x.ts && git add -f src/hidden/x.ts
+rejects "src/hidden/x.ts is tracked but .gitignore" just config-check
+reset "$init"
 sed -i 's|input: \["index.html", "gallery.html"\]|input: ["index.html"]|' vite.config.ts
 rejects "must list gallery.html" just config-check; reset "$init"
 sed -i '/gallery.html/d' tests/pages.ts
@@ -352,6 +365,11 @@ jq '.stylelint["color-no-hex"] = ["src/**"]' debt.json > x.json && mv x.json deb
 rejects 'lists exact files, not "src/\*\*"' just config-check; reset "$debt"
 echo 'src/' >> .prettierignore
 rejects 'lists exact files, not "src/"' just config-check; reset "$debt"
+# A path with no slash matches that name in every folder (oxfmt, oxlint and stylelint alike).
+echo 'vite.config.ts' >> .prettierignore
+add 'export const   spaced = 1;' src/vite.config.ts
+rejects "vite.config.ts also covers src/vite.config.ts" just config-check; reset "$debt"
+echo "ok: a debt entry at the root may not cover a same-named file in a folder"
 git rm -q src/legacy.css && sed -i '/legacy.css/d' src/main.tsx
 rejects "ui.stylesheets lists src/legacy.css, which passes now" just ui-check
 echo "ok: a debt entry that passes now must be removed (the list only shrinks)"
@@ -517,6 +535,9 @@ git checkout -q package.json bun.lock && bun install --silent
 jq -n --argjson ids "$ids" '{audit: ($ids | map({key: ., value: {reason: "fixed", issue: "#0"}}) | from_entries)}' > debt.json
 rejects "no longer applies" just audit
 reset "$init"
+# bun audit exits 1 with no report when the registry is unreachable or the lockfile is missing.
+rejects "bun audit gave no report" env BUN_CONFIG_REGISTRY=http://127.0.0.1:9/ just audit
+echo "ok: audit fails when it cannot fetch the advisories"
 
 echo "== 25 UI edits wait for the brief"
 edit() { echo "{\"tool_input\": {\"file_path\": \"$out/$1\"}}" | .claude/hooks/require-brief.sh; }
