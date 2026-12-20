@@ -19,4 +19,4 @@ script=$(cat <<'JS'
 JS
 )
 bun -e "$script"
-lhci autorun --config=node_modules/.lighthouserc.json "$@"
+node_modules/.bin/lhci autorun --config=node_modules/.lighthouserc.json "$@"
