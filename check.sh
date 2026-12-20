@@ -493,7 +493,8 @@ browser_rejects() { # browser_rejects WHY: build the bad example and run the bro
   rejects "$1" just browser
   reset "$init"
 }
-sed -i 's|<Text variant="lead">|<Text variant="lead">Supercalifragilisticexpialidociousandthensomemoretexttorunofftheedge |' src/App.tsx
+# Text breaks long words, so the overflow comes from what keeps to one line: a button-looking link.
+sed -i 's|<Link href="/gallery.html">gallery</Link>|<Link href="/gallery.html" variant="primary">Supercalifragilisticexpialidociousandthensomemoretexttorunofftheedge</Link>|' src/App.tsx
 browser_rejects "scrolls sideways"
 sed -i 's|--color-muted-foreground: oklch(40% 0.02 265deg);|--color-muted-foreground: oklch(75% 0.02 265deg);|' src/styles/tokens.css
 browser_rejects "color-contrast"
