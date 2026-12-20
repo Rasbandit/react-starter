@@ -540,6 +540,15 @@ echo '{"pages": {"/": {"fit": false}}}' > debt.json
 rejects "use fit/links: true" just config-check; reset "$init"
 
 echo "== 23 Lighthouse budgets"
+# Lighthouse tests `vite preview`, as `just browser` does, so an app's preview middleware (a dev stub API) answers.
+add 'void fetch("/version");' src/main.tsx
+just build >/dev/null 2>&1
+rejects "best-practices" scripts/lighthouse.sh --collect.numberOfRuns=1
+sed -i 's|plugins: \[react()\],|plugins: [react(), { name: "stub", configurePreviewServer(s) { s.middlewares.use("/version", (_q, r) => { r.end("1"); }); } }],|' vite.config.ts
+just build >/dev/null 2>&1
+scripts/lighthouse.sh --collect.numberOfRuns=1 >"$log" 2>&1 || { cat "$log"; die "lighthouse did not run the app's preview middleware"; }
+echo "ok: lighthouse runs against vite preview, preview middleware included"
+reset "$init"
 sed -i 's|<main id="root"></main>|<img src="/favicon.svg" alt="" />\n    <main id="root"></main>|' index.html
 just build >/dev/null 2>&1
 rejects "unsized-images" scripts/lighthouse.sh --collect.numberOfRuns=1
