@@ -320,7 +320,7 @@ browser_rejects "console error: render failed"
 echo "== 23 Lighthouse budgets"
 sed -i 's|<main id="root"></main>|<img src="/favicon.svg" alt="" />\n    <main id="root"></main>|' index.html
 just build >/dev/null 2>&1
-rejects "unsized-images" lhci autorun --config=.config/lighthouserc.json --collect.numberOfRuns=1; reset "$init"
+rejects "unsized-images" node_modules/.bin/lhci autorun --config=.config/lighthouserc.json --collect.numberOfRuns=1; reset "$init"
 
 echo "== 24 dependency audit"
 jq '.dependencies["lodash"] = "4.17.20"' package.json > x.json && mv x.json package.json
