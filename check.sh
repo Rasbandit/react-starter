@@ -241,7 +241,7 @@ uvx copier copy --quiet --defaults --vcs-ref="$prev" -d project_name=demo "$here
   git add -A && LEFTHOOK=0 git commit -qm "chore: update from the starter"
   git update-ref refs/remotes/origin/main HEAD
   just build >/dev/null 2>&1 || { just build; die "the updated project does not build"; }
-  echo "ok: after copier update and just setup the project builds (seeded files: $(git show --name-only --format= HEAD -- src/styles tests/pages.ts .size-limit.json docs/taste.md | tr '\n' ' '))"
+  echo "ok: after copier update and just setup the project builds (seeded files: $(git show --name-only --format= HEAD -- src/styles tests/pages.ts .size-limit.json docs/taste.md public/favicon.svg | tr '\n' ' '))"
   # The CHANGELOG's upgrade steps for files the project owns (config-check names them).
   if ! just config-check >"$log" 2>&1; then
     grep -q "vite.config.ts" "$log" || { cat "$log"; die "config-check failed on the updated project for another reason"; }
