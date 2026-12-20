@@ -183,7 +183,7 @@ add '# local' justfile
 commit "chore: local edits"
 mine=$(git rev-parse HEAD)
 uvx copier recopy --quiet --defaults --overwrite --vcs-ref=HEAD
-git diff --exit-code "$mine" -- src docs project.just .oxlintrc.json package.json tsconfig.json
+git diff --exit-code "$mine" -- src ":(exclude)src/ui" docs project.just .oxlintrc.json package.json tsconfig.json
 if grep -q 'local edit' AGENTS.md || grep -q '# local' justfile || grep -q '// local' src/ui/Button.tsx; then
   die "copier kept a local edit to a template-owned file"
 fi
@@ -268,13 +268,13 @@ add $'export function Swatch() {\n  return <span style={{ padding: 4 }}>x</span>
 rejects "No inline styles" just lint; reset "$init"
 
 echo "== 19 CSS lint: tokens only, reduced motion, no stylesheet suppressions"
-add $'[data-ui="card"] {\n  color: #fff;\n}' src/ui/card.css
+printf '[data-ui="bad"] {\n  color: #fff;\n}\n' > src/ui/bad.css
 rejects "color-no-hex" just lint-css; reset "$init"
-add $'[data-ui="card"] {\n  padding: 12px;\n}' src/ui/card.css
+printf '[data-ui="bad"] {\n  padding: 12px;\n}\n' > src/ui/bad.css
 rejects "declaration-strict-value" just lint-css; reset "$init"
-add $'[data-ui="card"] {\n  transition-duration: var(--duration-fast);\n}' src/ui/card.css
+printf '[data-ui="bad"] {\n  animation-name: spin;\n}\n' > src/ui/bad.css
 rejects "media-prefers-reduced-motion" just lint-css; reset "$init"
-add $'/* stylelint-disable */\n[data-ui="card"] {\n  padding: 12px;\n}' src/ui/card.css
+printf '/* stylelint-disable */\n[data-ui="bad"] {\n  padding: 12px;\n}\n' > src/ui/bad.css
 rejects "suppression comment" just config-check; reset "$init"
 echo '{"rules": {}}' > .stylelintrc.json
 rejects ".stylelintrc.json: lint config lives" just config-check; reset "$init"
@@ -338,7 +338,7 @@ echo "ok: the hook blocks src/App.tsx until docs/brief.md and docs/taste.md are 
 reset "$init"
 
 echo "== 26 Stop hook lints changed CSS too"
-add $'[data-ui="card"] {\n  color: #fff;\n}' src/ui/card.css
+printf '[data-ui="bad"] {\n  color: #fff;\n}\n' > src/ui/bad.css
 rejects "color-no-hex" hook; reset "$init"
 
 echo "== 27 required checks only on a new repo"

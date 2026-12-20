@@ -83,7 +83,8 @@ interface Seen {
 }
 
 interface Snapshot {
-  readonly wide: number;
+  /** The page's full width: wider than the screen means it scrolls sideways. */
+  readonly scrollWidth: number;
   readonly width: number;
   readonly height: number;
   readonly boxes: readonly Seen[];
@@ -151,8 +152,12 @@ function collect({ box, avoid, bounds, scroll }: Selection): Snapshot {
         .map((el) => dom.rect(el)),
     };
   });
-  const wide = document.documentElement.scrollWidth - innerWidth;
-  return { wide, width: innerWidth, height: innerHeight, boxes };
+  return {
+    scrollWidth: document.documentElement.scrollWidth,
+    width: innerWidth,
+    height: innerHeight,
+    boxes,
+  };
 }
 
 const across = (r: Rect, s: Rect) => Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1;
@@ -179,16 +184,20 @@ function space(seen: Seen, height: number, rule: Balance): string[] {
   return above + below > rule.loose * height ? [`${seen.name}: large empty space (${gaps})`] : [];
 }
 
-/** Findings for one snapshot: off screen, covering what it must avoid, and (balance) badly used space. */
-function judge(snap: Snapshot, balance: false | Balance): string[] {
-  const page = snap.wide > 0 ? [`page: scrolls sideways by ${snap.wide}px`] : [];
+/**
+ * Findings for one snapshot. `screen` is the width the test set: a phone browser zooms out to show a page wider than
+ * its screen, so the page's own innerWidth would grow with the overflow and hide it.
+ */
+function judge(raw: Snapshot, screen: number, balance: false | Balance): string[] {
+  const width = Math.min(raw.width, screen);
+  const { height } = raw;
+  const wide = raw.scrollWidth - width;
+  const page = wide > 0 ? [`page: scrolls sideways by ${wide}px`] : [];
   return [
     ...page,
-    ...snap.boxes.flatMap((seen) => {
+    ...raw.boxes.flatMap((seen) => {
       const r = seen.rect;
-      const over = Math.round(
-        Math.max(r.bottom - snap.height, -r.top, r.right - snap.width, -r.left),
-      );
+      const over = Math.round(Math.max(r.bottom - height, -r.top, r.right - width, -r.left));
       const covers = seen.avoid
         .filter((a) => across(r, a.rect) && overlap(r, a.rect) > 1)
         .map((a) => `${seen.name}: covers ${a.name} by ${overlap(r, a.rect)}px`);
@@ -196,7 +205,7 @@ function judge(snap: Snapshot, balance: false | Balance): string[] {
       return [
         ...off,
         ...covers,
-        ...(balance !== false && over <= 0 ? space(seen, snap.height, balance) : []),
+        ...(balance !== false && over <= 0 ? space(seen, height, balance) : []),
       ];
     }),
   ];
@@ -215,6 +224,7 @@ export async function checkPage(page: Page, check: PageCheck): Promise<string[]>
     balance = BALANCE,
   } = check;
   const sel: Selection = { box, avoid, bounds: check.bounds ?? avoid, scroll: stops === undefined };
+  const screen = page.viewportSize()?.width ?? Number.POSITIVE_INFINITY;
   await page.goto(path);
   if (enter !== undefined) {
     await page.locator(enter).click({ timeout: 30_000 });
@@ -222,7 +232,7 @@ export async function checkPage(page: Page, check: PageCheck): Promise<string[]>
   }
   if (stops === undefined) {
     // A scrolling page: each box is brought into view, so where it sits on screen says nothing about balance.
-    return judge(await page.evaluate(collect, sel), false);
+    return judge(await page.evaluate(collect, sel), screen, false);
   }
   const count = await page.locator(stops).count();
   // One stop after another: each move must finish before the next starts.
@@ -232,7 +242,7 @@ export async function checkPage(page: Page, check: PageCheck): Promise<string[]>
     }
     await page.locator(stops).nth(i).click();
     await settle(page, box, settleMs);
-    const here = judge(await page.evaluate(collect, sel), balance).map(
+    const here = judge(await page.evaluate(collect, sel), screen, balance).map(
       (line) => `stop ${i}: ${line}`,
     );
     return [...here, ...(await visit(i + 1))];
