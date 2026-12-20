@@ -6,6 +6,7 @@ import {
   AutocompleteItem,
   AutocompleteList,
 } from "@ui-sdk/react/autocomplete";
+import { useMemo } from "react";
 import { FieldFrame, type FieldFrameProps } from "./field-frame";
 import "./options.css";
 
@@ -32,6 +33,7 @@ export function Autocomplete({
   placeholder,
   ...root
 }: AutocompleteProps) {
+  const unique = useMemo(() => [...new Set(options)], [options]);
   return (
     <FieldFrame
       label={label}
@@ -40,16 +42,20 @@ export function Autocomplete({
       description={description}
       error={error}
     >
-      <Root name={name} {...root}>
+      <Root name={name} items={unique} {...root}>
         <AutocompleteInput data-ui="field-control" type="text" placeholder={placeholder} />
         <AutocompleteContent data-ui="options">
           <AutocompleteEmpty data-ui="options-empty">No matching suggestions.</AutocompleteEmpty>
           <AutocompleteList>
-            {[...new Set(options)].map((option) => (
-              <AutocompleteItem data-ui="option" key={option} value={option}>
-                {option}
-              </AutocompleteItem>
-            ))}
+            {(state) =>
+              state.items
+                .filter((item): item is string => typeof item === "string")
+                .map((option) => (
+                  <AutocompleteItem data-ui="option" key={option} value={option}>
+                    {option}
+                  </AutocompleteItem>
+                ))
+            }
           </AutocompleteList>
         </AutocompleteContent>
       </Root>

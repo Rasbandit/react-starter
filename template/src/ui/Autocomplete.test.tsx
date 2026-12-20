@@ -46,6 +46,16 @@ test("suggests the options that match what is typed, each once", () => {
   expect(suggestions()).toEqual(["Iron Sword", "Iron Shield"]);
 });
 
+test("a long catalog puts only the matching suggestions in the page", () => {
+  const catalog = Array.from({ length: 500 }, (_, i) => `Item ${String(i)}`);
+  render(
+    <Autocomplete label="Item" name="item" options={catalog} value="" onValueChange={() => {}} />,
+  );
+  type("Item 49");
+  // Item 49 and Item 490 to 499; the other 489 would each be rendered and hidden on every key.
+  expect(screen.queryAllByRole("option", { hidden: true })).toHaveLength(11);
+});
+
 test("keeps free text that matches nothing, and says so", () => {
   render(<Harness />);
   type("Rubber Duck");
