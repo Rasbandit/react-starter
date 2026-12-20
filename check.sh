@@ -199,6 +199,13 @@ echo 'src/hidden/' >> .gitignore
 mkdir -p src/hidden && add 'export const   hidden = 1;' src/hidden/x.ts && git add -f src/hidden/x.ts
 rejects "src/hidden/x.ts is tracked but .gitignore" just config-check
 reset "$init"
+# An adopted app has thousands of files; one environment variable holds at most 128 KiB on Linux.
+mkdir -p src/many && for i in $(seq 4000); do : > "src/many/a-file-with-a-long-enough-name-$i.json"; done
+commit "chore: many files" && git update-ref refs/remotes/origin/main HEAD
+just config-check >"$log" 2>&1 || { tail -5 "$log"; die "config-check fails on an app with 4000 files"; }
+git update-ref refs/remotes/origin/main "$init"
+echo "ok: config-check handles an app with 4000 files"
+reset "$init"
 sed -i 's|input: \["index.html", "gallery.html"\]|input: ["index.html"]|' vite.config.ts
 rejects "must list gallery.html" just config-check; reset "$init"
 sed -i '/gallery.html/d' tests/pages.ts
