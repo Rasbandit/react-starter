@@ -1,4 +1,11 @@
-import { createContext, useContext, type ReactNode } from "react";
+import {
+  cloneElement,
+  createContext,
+  isValidElement,
+  useContext,
+  type ComponentPropsWithRef,
+  type ReactNode,
+} from "react";
 import type { ButtonVariant } from "./Button";
 import type { ControlSize } from "./scale";
 import "./button.css";
@@ -8,7 +15,7 @@ import "./type.css";
 interface RouterLinkProps {
   readonly href: string;
   readonly children: ReactNode;
-  readonly "data-ui": "link" | "button";
+  readonly "data-ui": "link" | "button" | "menu-item";
   readonly "data-variant"?: ButtonVariant;
   readonly "data-size"?: ControlSize;
   readonly "aria-current"?: "page";
@@ -33,6 +40,29 @@ export function LinkProvider({ render, children }: LinkProviderProps) {
   return <LinkRenderer value={render}>{children}</LinkRenderer>;
 }
 
+/** The app's router renderer for this href, or nothing: a plain anchor serves (another site, a fragment). */
+function useRouterFor(href: string): RenderLink | undefined {
+  const renderLink = useContext(LinkRenderer);
+  return href.startsWith("/") && !href.startsWith("//") ? renderLink : undefined;
+}
+
+type MenuLinkProps = Omit<ComponentPropsWithRef<"a">, "href"> & { readonly href: string };
+
+/**
+ * A menu item that navigates, for ui-sdk's `render`. The part's role, handlers and ref are cloned onto the anchor (the
+ * app's router link forwards them), so a `render` function passes on only what LinkProvider names.
+ */
+export function MenuLink({ href, children, ...part }: MenuLinkProps) {
+  const renderLink = useRouterFor(href);
+  const link =
+    renderLink === undefined ? (
+      <a href={href}>{children}</a>
+    ) : (
+      renderLink({ href, children, "data-ui": "menu-item" })
+    );
+  return isValidElement<MenuLinkProps>(link) ? cloneElement(link, part) : link;
+}
+
 interface LinkProps {
   readonly children: ReactNode;
   /** The text names the destination ("Pricing"), never "click here". */
@@ -47,11 +77,11 @@ interface LinkProps {
 
 /** A link to a page or a place on one. Actions are Buttons, not links. */
 export function Link({ children, href, variant = "inline", size = "md", current }: LinkProps) {
-  const renderLink = useContext(LinkRenderer);
+  const renderLink = useRouterFor(href);
   const ui = variant === "inline" ? "link" : "button";
   const look = variant === "inline" ? undefined : variant;
   const scale = variant === "inline" ? undefined : size;
-  if (renderLink !== undefined && href.startsWith("/") && !href.startsWith("//")) {
+  if (renderLink !== undefined) {
     return renderLink({
       href,
       children,

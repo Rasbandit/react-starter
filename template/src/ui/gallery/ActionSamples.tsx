@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Button, type ButtonVariant } from "../Button";
 import { Dialog } from "../Dialog";
 import { Heading } from "../Heading";
+import { Menu, type MenuEntry } from "../Menu";
 import { notify } from "../notify";
 import { Row } from "../Row";
 import { Stack } from "../Stack";
@@ -16,6 +17,12 @@ function announceSaved(): void {
 function announceFailed(): void {
   notify("Could not save", { tone: "danger" });
 }
+
+const menuItems: readonly MenuEntry[] = [
+  { label: "Settings", href: "/gallery.html" },
+  { label: "Save", onSelect: announceSaved },
+  { label: "Delete", onSelect: announceFailed, tone: "danger" },
+];
 
 /** A dialog the page opens from its own state (after an action), not from a trigger of its own. */
 function ControlledDialog() {
@@ -35,11 +42,28 @@ function ControlledDialog() {
   );
 }
 
+function MenuSamples() {
+  return (
+    <>
+      <Heading id="menus" level={3}>
+        Menu
+      </Heading>
+      <Row>
+        {variants.map((variant) => (
+          <Menu key={variant} trigger={`${variant} menu`} variant={variant} items={menuItems} />
+        ))}
+        <Menu trigger="small menu" size="sm" heading="With a heading" items={menuItems} />
+        <Menu trigger="large menu" size="lg" items={menuItems} />
+      </Row>
+    </>
+  );
+}
+
 export function ActionSamples() {
   return (
     <Stack gap="sm">
       <Heading id="buttons" level={2}>
-        Button, Dialog, Row, Toasts
+        Button, Dialog, Menu, Row, Toasts
       </Heading>
       <Row>
         {variants.map((variant) => (
@@ -66,6 +90,7 @@ export function ActionSamples() {
         </Dialog>
         <ControlledDialog />
       </Row>
+      <MenuSamples />
       <Row>
         <Button variant="secondary" onClick={announceSaved}>
           Show a toast

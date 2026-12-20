@@ -1,7 +1,8 @@
-/* The list of choices that pops over the page: SelectField and Autocomplete. */
+/* The list that pops over the page: choices (SelectField, Autocomplete) and actions (Menu). */
 [data-ui="options"] {
   z-index: var(--layer-overlay);
   min-width: var(--anchor-width);
+  max-width: var(--size-screen-inset-width);
   max-height: var(--available-height);
   margin: var(--space-none);
   padding: var(--space-xs);
@@ -15,11 +16,16 @@
 
 [data-ui="option"] {
   padding: var(--space-sm) var(--space-md);
+}
+
+[data-ui="option"],
+[data-ui="menu-item"] {
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
-[data-ui="option"][data-highlighted] {
+[data-ui="option"][data-highlighted],
+[data-ui="menu-item"][data-highlighted] {
   background: var(--color-secondary);
 }
 

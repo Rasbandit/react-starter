@@ -1,5 +1,5 @@
 // Template-owned. Accessibility: axe on every page in tests/pages.ts, at WCAG 2.2 AAA (contrast 7:1 for body text),
-// with each page's dialogs and popups opened too; and no console errors or uncaught exceptions while it loads. Rules a
+// with each page's dialogs, menus and suggestion lists opened too; and no console errors or uncaught exceptions while it loads. Rules a
 // page lists under "axe" in debt.json (tests/support/debt.ts) are off for that page.
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
@@ -28,11 +28,13 @@ async function animationsDone(page: Page): Promise<void> {
   });
 }
 
-/** Opens each dialog and suggestion list in turn (one at a time), runs axe on it, and closes it. */
+/** What opens over the page: axe checks each one open. */
+const POPUPS =
+  '[data-slot="dialog-trigger"], [data-slot="menu-trigger"], [data-slot="autocomplete-input"]:enabled';
+
+/** Opens each dialog, menu and suggestion list in turn (one at a time), runs axe on it, and closes it. */
 async function openEach(page: Page, off: readonly string[], i = 0): Promise<string[]> {
-  const openers = page.locator(
-    '[data-slot="dialog-trigger"], [data-slot="autocomplete-input"]:enabled',
-  );
+  const openers = page.locator(POPUPS);
   if (i >= (await openers.count())) {
     return [];
   }
@@ -52,8 +54,6 @@ async function openEach(page: Page, off: readonly string[], i = 0): Promise<stri
 for (const { path } of PAGES) {
   const off = pageDebt(path).axe ?? [];
   test(`a11y ${path}`, async ({ page }) => {
-    // One axe pass per popup.
-    test.slow();
     const errors: string[] = [];
     page.on("console", (m) => {
       if (m.type() === "error") {
@@ -65,6 +65,8 @@ for (const { path } of PAGES) {
     });
     await page.goto(path);
     await page.waitForLoadState("networkidle");
+    // One axe run per popup: a page with many needs longer than Playwright's 30 s.
+    test.setTimeout(30_000 + (await page.locator(POPUPS).count()) * 10_000);
     expect(await violations(page, off), "axe (closed)").toEqual([]);
     expect(await openEach(page, off), "axe (popups open)").toEqual([]);
     expect(errors, "console").toEqual([]);

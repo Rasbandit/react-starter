@@ -1,0 +1,24 @@
+/* Menu: the trigger wears the button look (button.css); the list is in options.css. */
+[data-ui="menu-item"] {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-control-md);
+  padding: var(--space-none) var(--space-md);
+  color: var(--color-foreground);
+  text-decoration-line: none;
+}
+
+[data-ui="menu-item"][data-tone="danger"] {
+  color: var(--color-danger-on-surface);
+}
+
+[data-ui="menu-item"][data-pending] {
+  cursor: progress;
+}
+
+[data-ui="menu-heading"] {
+  padding: var(--space-xs) var(--space-md);
+  color: var(--color-muted-foreground);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
