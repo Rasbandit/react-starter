@@ -11,7 +11,7 @@ import type { ButtonVariant } from "./Button";
 import { MenuLink } from "./Link";
 import type { ControlSize } from "./scale";
 import "./button.css";
-import "./popup.css";
+import "./options.css";
 import "./menu.css";
 
 /** One row of a menu: it runs an action or goes somewhere. Labels are unique within a menu. */
@@ -70,7 +70,7 @@ export function Menu({ trigger, items, heading, variant = "secondary", size = "m
       <MenuTrigger data-ui="button" data-variant={variant} data-size={size}>
         {trigger}
       </MenuTrigger>
-      <MenuContent data-ui="menu-content">
+      <MenuContent data-ui="options">
         {heading === undefined ? (
           rows
         ) : (

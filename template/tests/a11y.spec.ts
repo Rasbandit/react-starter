@@ -1,5 +1,5 @@
 // Template-owned. Accessibility: axe on every page in tests/pages.ts, at WCAG 2.2 AAA (contrast 7:1 for body text),
-// with each page's dialogs and menus opened too; and no console errors or uncaught exceptions while it loads. Rules a
+// with each page's dialogs, menus and suggestion lists opened too; and no console errors or uncaught exceptions while it loads. Rules a
 // page lists under "axe" in debt.json (tests/support/debt.ts) are off for that page.
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
@@ -29,15 +29,21 @@ async function animationsDone(page: Page): Promise<void> {
 }
 
 /** What opens over the page: axe checks each one open. */
-const POPUPS = '[data-slot="dialog-trigger"], [data-slot="menu-trigger"]';
+const POPUPS =
+  '[data-slot="dialog-trigger"], [data-slot="menu-trigger"], [data-slot="autocomplete-input"]:enabled';
 
-/** Opens each dialog and menu in turn (one at a time), runs axe on it, and closes it. */
+/** Opens each dialog, menu and suggestion list in turn (one at a time), runs axe on it, and closes it. */
 async function openEach(page: Page, off: readonly string[], i = 0): Promise<string[]> {
   const openers = page.locator(POPUPS);
   if (i >= (await openers.count())) {
     return [];
   }
-  await openers.nth(i).click();
+  const opener = openers.nth(i);
+  await opener.click();
+  if ((await opener.getAttribute("data-slot")) === "autocomplete-input") {
+    await opener.press("ArrowDown");
+    await expect(opener).toHaveAttribute("aria-expanded", "true");
+  }
   await animationsDone(page);
   const found = await violations(page, off);
   await page.keyboard.press("Escape");
@@ -62,7 +68,7 @@ for (const { path } of PAGES) {
     // One axe run per popup: a page with many needs longer than Playwright's 30 s.
     test.setTimeout(30_000 + (await page.locator(POPUPS).count()) * 10_000);
     expect(await violations(page, off), "axe (closed)").toEqual([]);
-    expect(await openEach(page, off), "axe (dialogs and menus open)").toEqual([]);
+    expect(await openEach(page, off), "axe (popups open)").toEqual([]);
     expect(errors, "console").toEqual([]);
   });
 }

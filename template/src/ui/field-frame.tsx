@@ -1,5 +1,5 @@
 // Template-owned. The frame every labelled field shares: the label, the control, help and errors, wired together by
-// ui-sdk's Field. TextField, NumberField, SelectField and Slider render their control inside it.
+// ui-sdk's Field. TextField, NumberField, SelectField, Autocomplete and Slider render their control inside it.
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import type { ReactNode } from "react";
 import type { LabelVisibility } from "./scale";

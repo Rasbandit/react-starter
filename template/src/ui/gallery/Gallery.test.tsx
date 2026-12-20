@@ -14,7 +14,7 @@ test("shows each component group under its own heading", () => {
     "Card with actions",
     "Callout, Progress, Spinner",
     "Table, List, Disclosure",
-    "TextField, NumberField, SelectField, FileField, Switch",
+    "TextField, NumberField, SelectField, Autocomplete, FileField, Switch",
     "Checkbox, CheckboxGroup, RadioGroup, SegmentedControl, Slider, Fieldset",
   ]);
 });

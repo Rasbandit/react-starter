@@ -1,4 +1,4 @@
-/* Menu: the trigger wears the button look (button.css); the items pop over the page (popup.css). */
+/* Menu: the trigger wears the button look (button.css); the list is in options.css. */
 [data-ui="menu-item"] {
   display: flex;
   align-items: center;

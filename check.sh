@@ -508,8 +508,11 @@ sed -i 's|  flex-wrap: nowrap;|  flex-wrap: wrap;|' src/ui/shell.css
 browser_rejects "AppShell nav links wrap"
 sed -i 's|shown.current = revealCurrent(navRef.current, shown.current);|shown.current = null;|' src/ui/AppShell.tsx
 browser_rejects "AppShell current nav link scrolled out of view"
+# Suggestions show only while their list is open, so axe must open each list to see faint ones.
+sed -i 's|^\[data-ui="option"\] {$|&\n  color: var(--color-border);|' src/ui/options.css
+browser_rejects "popup [0-9]*: color-contrast"
 # The a11y check opens menus too: a faint item shows only while its menu is open.
-printf '[data-ui="menu-content"] [data-ui="menu-item"] {\n  color: var(--color-border);\n}\n' >> src/ui/menu.css
+printf '[data-ui="options"] [data-ui="menu-item"] {\n  color: var(--color-border);\n}\n' >> src/ui/menu.css
 browser_rejects "popup [0-9]*: color-contrast"
 
 

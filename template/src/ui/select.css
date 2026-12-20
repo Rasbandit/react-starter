@@ -1,5 +1,5 @@
-/* SelectField: the trigger wears the field look (field.css); the list pops over the page (popup.css). */
-[data-ui="field"] [data-slot="select-trigger"] {
+/* SelectField: the trigger wears the field look (field.css); the list is in options.css. */
+[data-ui="field-control"][data-slot="select-trigger"] {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -7,14 +7,6 @@
   cursor: pointer;
 }
 
-[data-ui="field"] [data-slot="select-trigger"][data-placeholder] {
+[data-ui="field-control"][data-slot="select-trigger"][data-placeholder] {
   color: var(--color-muted-foreground);
-}
-
-[data-ui="select-item"] {
-  padding: var(--space-sm) var(--space-md);
-}
-
-[data-ui="select-item"][data-selected] {
-  font-weight: var(--font-weight-bold);
 }

@@ -6,7 +6,7 @@ import {
   SelectValue,
 } from "@ui-sdk/react/select";
 import { FieldFrame, type FieldFrameProps } from "./field-frame";
-import "./popup.css";
+import "./options.css";
 import "./select.css";
 
 /** One choice in a SelectField: text only, for typeahead (the groups in view take a ChoiceOption). */
@@ -49,9 +49,9 @@ export function SelectField({
         <SelectTrigger data-ui="field-control">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent data-ui="select-content">
+        <SelectContent data-ui="options">
           {options.map((option) => (
-            <SelectItem data-ui="select-item" key={option.value} value={option.value}>
+            <SelectItem data-ui="option" key={option.value} value={option.value}>
               {option.label}
             </SelectItem>
           ))}
