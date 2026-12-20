@@ -1,4 +1,7 @@
 {
   "ignoreDependencies": ["jscpd", "oxlint", "oxlint-tsgolint", "@lhci/cli"],
+{%- if repo_subdir != '.' %}
+  "lefthook": { "config": ["lefthook.yml"] },
+{%- endif %}
   "playwright": { "config": [".config/playwright.config.ts"] }
 }

@@ -498,7 +498,7 @@ echo "== 24 dependency audit"
 jq '.dependencies["lodash"] = "4.17.20"' package.json > x.json && mv x.json package.json
 bun install --silent
 rejects "lodash" just audit
-ids=$(bun audit --json 2>/dev/null | jq -c '[.[][] | select(.severity == "high" or .severity == "critical") | .url | split("/") | last] | unique')
+ids=$({ bun audit --json 2>/dev/null || true; } | jq -c '[.[][] | select(.severity == "high" or .severity == "critical") | .url | split("/") | last] | unique')
 jq -n --argjson ids "$ids" '{audit: ($ids | map({key: ., value: {reason: "only in a test fixture", issue: "#0"}}) | from_entries)}' > debt.json
 just config-check >/dev/null
 just audit >/dev/null 2>&1 || { just audit; die "audit failed with every advisory listed as debt"; }
