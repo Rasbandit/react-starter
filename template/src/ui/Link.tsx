@@ -55,7 +55,11 @@ type MenuLinkProps = Omit<ComponentPropsWithRef<"a">, "href"> & { readonly href:
 export function MenuLink({ href, children, ...part }: MenuLinkProps) {
   const renderLink = useRouterFor(href);
   const link =
-    renderLink === undefined ? <a href={href}>{children}</a> : renderLink({ href, children, "data-ui": "menu-item" });
+    renderLink === undefined ? (
+      <a href={href}>{children}</a>
+    ) : (
+      renderLink({ href, children, "data-ui": "menu-item" })
+    );
   return isValidElement<MenuLinkProps>(link) ? cloneElement(link, part) : link;
 }
 
