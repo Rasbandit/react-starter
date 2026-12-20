@@ -591,10 +591,20 @@ lefthook install >/dev/null
 git update-ref refs/remotes/origin/main HEAD
 (cd web && just check >/dev/null)
 echo "ok: every gate passes inside web/, beside a root .editorconfig with indent 4"
+git clean -fdq -e node_modules -e coverage
+# lefthook takes the pushed files from @{push} (with no upstream it takes every file).
+git config remote.origin.url "$mono/.git" && git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+git config branch.main.remote origin && git config branch.main.merge refs/heads/main
+git update-ref refs/remotes/origin/main HEAD
+prepush() { echo "refs/heads/main $(git rev-parse HEAD) refs/heads/main $(git rev-parse HEAD~1)" | lefthook run pre-push origin x > "$log" 2>&1; }
 echo 'fn main() {}' > main.rs && git add -A && git commit -qm "feat: server only"
-echo "refs/heads/main $(git rev-parse HEAD) refs/heads/main $(git rev-parse HEAD~1)" | lefthook run pre-push origin x > "$log" 2>&1
+prepush
 grep -q "demo-lint (skip)" "$log" || { cat "$log"; die "a server-only push ran the app's pre-push lint"; }
-echo "ok: a push that changes no app file skips the app's pre-push lint"
+git reset -q --hard HEAD~1
+add 'export const more = 1;' web/src/config.ts && git add -A && git commit -qm "feat: app change"
+prepush || true
+grep -q "demo-lint (skip)" "$log" && { cat "$log"; die "a push that changes the app skipped its pre-push lint"; }
+echo "ok: the app's pre-push lint runs when a push changes its files and skips a server-only push"
 git reset -q --hard HEAD~1
 add 'export const spaced   =  1' web/src/config.ts && git add -A
 rejects "Format issues" git commit -m "feat: bad format"
