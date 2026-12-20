@@ -20,6 +20,8 @@ while read -r seed; do
   fi
 done < <(find .config/seeds -type f -name '*.seed' | sort)
 
+# An appended line must start on its own line, even when the file ends without a newline.
+if [[ ${1:-} != --check && -s .gitignore && -n $(tail -c1 .gitignore) ]]; then echo >> .gitignore; fi
 while read -r line; do
   [[ -z $line || $line == '#'* ]] && continue
   grep -qxF -- "$line" .gitignore 2>/dev/null && continue

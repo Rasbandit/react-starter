@@ -4,9 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 script=$(cat <<'JS'
+  const { pageDebt } = await import(`${process.cwd()}/tests/support/debt.ts`);
   const rc = await Bun.file(".config/lighthouserc.json").json();
-  const debt = Bun.file("debt.json");
-  const off = (await debt.exists()) ? ((await debt.json()).pages?.["/"]?.lighthouse ?? []) : [];
+  const off = pageDebt("/").lighthouse ?? [];
   const assertions = rc.ci.assert.assertions;
   const unknown = off.filter((a) => !(a in assertions));
   if (unknown.length) {

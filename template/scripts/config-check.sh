@@ -18,18 +18,25 @@
 #   have, a glob, or an entry it does not know: debt is for code that existed before, never new.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-files=$(git ls-files -co --exclude-standard)
-STRAY=$(grep -E '(^|/)(vitest\.config\.[cm]?[jt]s|\.eslintignore|\.oxlintignore|\.oxlintrc\.jsonc?|oxlint\.config\.[cm]?[jt]s|\.stylelintrc(\.[a-z]+)?|\.stylelintignore|stylelint\.config\.[cm]?[jt]s)$' <<<"$files" | grep -vxE '\.oxlintrc\.json|stylelint\.config\.mjs' || true)
-SUPPRESSED=$(grep -E '\.([cm]?[jt]sx?|css)$' <<<"$files" | while read -r f; do [[ -f $f ]] && echo "$f"; done \
-  | xargs -r grep -nE '(eslint|oxlint|stylelint)-disable|@ts-(ignore|nocheck|expect-error)' || true)
+# The lists go through files, not the environment: one variable holds at most 128 KiB on Linux, and
+# an adopted app's file list is longer.
+lists=node_modules/.config-check
+mkdir -p "$lists"
+git ls-files -co --exclude-standard > "$lists/files"
+{ grep -E '(^|/)(vitest\.config\.[cm]?[jt]s|\.eslintignore|\.oxlintignore|\.oxlintrc\.jsonc?|oxlint\.config\.[cm]?[jt]s|\.stylelintrc(\.[a-z]+)?|\.stylelintignore|stylelint\.config\.[cm]?[jt]s)$' "$lists/files" | grep -vxE '\.oxlintrc\.json|stylelint\.config\.mjs' || true; } > "$lists/stray"
+{ grep -E '\.([cm]?[jt]sx?|css)$' "$lists/files" | while read -r f; do [[ -f $f ]] && echo "$f"; done \
+  | xargs -r grep -nE '(eslint|oxlint|stylelint)-disable|@ts-(ignore|nocheck|expect-error)' || true; } > "$lists/suppressed"
 # Files on origin/main (paths relative to this folder); debt may only name these. None: no debt.
-OLD=$(git ls-tree -r --name-only origin/main 2>/dev/null || true)
-export STRAY SUPPRESSED OLD
+git ls-tree -r --name-only origin/main > "$lists/old" 2>/dev/null || : > "$lists/old"
+# Tracked files that .gitignore matches: oxlint, oxfmt and knip skip them, so they skip every gate.
+git ls-files -ci --exclude-standard > "$lists/hidden"
+export LISTS=$lists
 tsc -p tsconfig.json --showConfig > node_modules/.tsconfig.resolved.json
 oxlint -c .config/oxlint.base.json --print-config > node_modules/.oxlint.base.json
 oxlint --print-config > node_modules/.oxlint.resolved.json
 script=$(cat <<'JS'
   const read = (f) => Bun.file(f).json();
+  const list = async (name) => (await Bun.file(`${process.env.LISTS}/${name}`).text()).split("\n").filter(Boolean);
   const errors = [];
   const tsBase = (await read(".config/tsconfig.base.json")).compilerOptions;
   const tsHave = (await read("node_modules/.tsconfig.resolved.json")).compilerOptions;
@@ -68,7 +75,7 @@ script=$(cat <<'JS'
   if ((resolved.ignorePatterns ?? []).length) {
     errors.push(".oxlintrc.json: ignorePatterns hides files from lint; put generated files in .gitignore");
   }
-  for (const f of process.env.STRAY.split("\n").filter(Boolean)) {
+  for (const f of await list("stray")) {
     errors.push(`${f}: lint config lives in .oxlintrc.json and stylelint.config.mjs, test config in vite.config.ts; remove this file`);
   }
   // Changed-line coverage only sees files in the report, and Vitest lists an untested file only
@@ -101,7 +108,7 @@ script=$(cat <<'JS'
   for (const f of coverage.exclude ?? []) {
     if (/[*?[{]/.test(f)) errors.push(`vite.config.ts: test.coverage.exclude lists exact files (entry points), not ${f}`);
   }
-  for (const l of process.env.SUPPRESSED.split("\n").filter(Boolean)) {
+  for (const l of await list("suppressed")) {
     errors.push(`suppression comment (fix the code, or run 'just debt' for an existing app): ${l}`);
   }
   const pkg = await read("package.json");
@@ -117,12 +124,22 @@ script=$(cat <<'JS'
   }
 
   // Debt lists: exact files that origin/main already has, so a new file always gets every rule.
-  const old = new Set(process.env.OLD.split("\n").filter(Boolean));
+  const old = new Set(await list("old"));
   const glob = (f) => typeof f !== "string" || /[*?[{!]/.test(f) || f.endsWith("/");
+  // oxfmt (.prettierignore), oxlint and stylelint match a path with no slash in every folder.
+  const all = await list("files");
   const oldFile = (where, f) => {
     if (glob(f)) errors.push(`${where}: lists exact files, not ${JSON.stringify(f)}`);
     else if (!old.has(f)) errors.push(`${where}: ${f} is not on origin/main; debt is only for files that existed before (fix new code)`);
+    else if (!f.includes("/")) {
+      for (const other of all.filter((p) => p !== f && p.endsWith(`/${f}`))) {
+        errors.push(`${where}: ${f} also covers ${other}; rename one of them or pay off this debt`);
+      }
+    }
   };
+  for (const f of await list("hidden")) {
+    errors.push(`${f} is tracked but .gitignore matches it, so lint, format and knip skip it; untrack it or narrow .gitignore`);
+  }
   const debt = await read("oxlint-debt.json");
   if (JSON.stringify(Object.keys(debt)) !== '["overrides"]') errors.push("oxlint-debt.json: only \"overrides\" allowed");
   for (const o of debt.overrides ?? []) {

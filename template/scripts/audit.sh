@@ -11,7 +11,12 @@ bun audit --json > "$report" || rc=$?
 ((rc <= 1)) || { cat "$report" >&2; exit "$rc"; }
 script=$(cat <<'JS'
   const raw = (await Bun.file(process.env.REPORT).text()).trim();
-  const report = raw ? JSON.parse(raw.slice(raw.indexOf("{"))) : {};
+  // No report means bun audit never got the advisories (registry unreachable, no lockfile): fail.
+  if (!raw.includes("{")) {
+    console.error("audit: bun audit gave no report; it could not fetch the advisories");
+    process.exit(1);
+  }
+  const report = JSON.parse(raw.slice(raw.indexOf("{")));
   const debt = Bun.file("debt.json");
   const ignored = (await debt.exists()) ? ((await debt.json()).audit ?? {}) : {};
   const found = new Map();
