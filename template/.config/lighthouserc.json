@@ -1,7 +1,7 @@
 {
   "ci": {
     "collect": {
-      "startServerCommand": "node_modules/.bin/vite preview --port 4397 --strictPort --host 127.0.0.1",
+      "startServerCommand": "scripts/preview.sh 4397",
       "startServerReadyPattern": "Local",
       "startServerReadyTimeout": 60000,
       "url": ["http://127.0.0.1:4397/index.html"],
