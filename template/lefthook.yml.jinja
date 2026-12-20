@@ -13,6 +13,12 @@ pre-commit:
 {%- endif %}
       glob: "*.{js,jsx,ts,tsx,json,jsonc,css,html}"
       run: node_modules/.bin/oxfmt --check --no-error-on-unmatched-pattern {staged_files}
+    - name: {{ project_name }}-css
+{%- if dir %}
+      root: {{ dir }}
+{%- endif %}
+      glob: "*.css"
+      run: node_modules/.bin/stylelint --max-warnings 0 {staged_files}
     - name: gitleaks
       run: gitleaks git --pre-commit --staged --redact --no-banner
 pre-push:
@@ -21,7 +27,7 @@ pre-push:
 {%- if dir %}
       root: {{ dir }}
 {%- endif %}
-      run: just typecheck lint
+      run: just typecheck lint lint-css ui-check
 commit-msg:
   jobs:
     - name: commit-msg

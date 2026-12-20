@@ -1,0 +1,36 @@
+/* TextField, SelectField and Switch: a label, the control, help and errors. */
+[data-ui="field"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+[data-ui="field-label"] {
+  font-weight: var(--font-weight-medium);
+}
+
+[data-ui="field-control"] {
+  min-height: var(--size-control-md);
+  padding: var(--space-sm) var(--space-md);
+  border: var(--size-border) solid var(--color-input);
+  border-radius: var(--radius-md);
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font: inherit;
+}
+
+[data-ui="field-control"][data-invalid] {
+  border-color: var(--color-danger);
+}
+
+[data-ui="field-description"] {
+  margin: var(--space-none);
+  font-size: var(--font-size-sm);
+  color: var(--color-muted-foreground);
+}
+
+[data-ui="field-error"] {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-danger);
+}

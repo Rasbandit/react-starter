@@ -1,0 +1,29 @@
+/* Template-owned. Loaded once by each page entry: ui-sdk's layer first, then the project's tokens, then the reset. */
+@import "@ui-sdk/core/layer.css";
+@import "../styles/tokens.css";
+
+/* ui-sdk sets these on each open popup; the defaults apply before it does. */
+:root {
+  --anchor-width: auto;
+  --available-height: var(--size-screen-inset-height);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: var(--space-none);
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-normal);
+}
+
+:focus-visible {
+  outline: var(--size-focus) solid var(--color-focus);
+  outline-offset: var(--size-focus);
+}

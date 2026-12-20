@@ -11,7 +11,9 @@
     "react-perf",
     "promise"
   ],
-  "options": { "typeAware": true },
+  "options": {
+    "typeAware": true
+  },
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -21,23 +23,159 @@
   "rules": {
     "react/react-in-jsx-scope": "off",
     "typescript/prefer-readonly-parameter-types": "off",
-    "react/only-export-components": ["error", { "allowConstantExport": true }],
+    "react/only-export-components": [
+      "error",
+      {
+        "allowConstantExport": true
+      }
+    ],
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error",
     "typescript/no-import-type-side-effects": "error",
     "import/no-cycle": "error",
     "import/no-default-export": "error",
-    "eslint/no-console": ["error", { "allow": ["error"] }],
+    "eslint/no-console": [
+      "error",
+      {
+        "allow": ["error"]
+      }
+    ],
     "eslint/no-param-reassign": "error",
     "eslint/prefer-const": "error",
     "eslint/no-var": "error",
     "eslint/complexity": ["error", 12],
-    "unicorn/no-nested-ternary": "error"
+    "unicorn/no-nested-ternary": "error",
+    "import/no-unassigned-import": [
+      "error",
+      {
+        "allow": ["**/*.css"]
+      }
+    ],
+    "react/forbid-elements": [
+      "error",
+      {
+        "forbid": [
+          {
+            "element": "a",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "button",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "dialog",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "div",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "h1",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "h2",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "h3",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "h4",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "h5",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "h6",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "input",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "label",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "p",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "select",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "span",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "textarea",
+            "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          }
+        ]
+      }
+    ],
+    "react/forbid-dom-props": [
+      "error",
+      {
+        "forbid": [
+          {
+            "propName": "style",
+            "message": "No inline styles: components read tokens in their CSS (src/ui)."
+          },
+          {
+            "propName": "className",
+            "message": "No one-off styling: compose src/ui components, or add a variant there."
+          }
+        ]
+      }
+    ],
+    "react/forbid-component-props": [
+      "error",
+      {
+        "forbid": [
+          {
+            "propName": "style",
+            "message": "No inline styles: components read tokens in their CSS (src/ui)."
+          },
+          {
+            "propName": "className",
+            "message": "No one-off styling: use the component's variants, or add one in src/ui."
+          }
+        ]
+      }
+    ]
   },
   "overrides": [
     {
       "files": ["*.config.ts", "*.config.js", "*.config.mjs"],
-      "rules": { "import/no-default-export": "off" }
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    },
+    {
+      "files": ["src/ui/**"],
+      "rules": {
+        "react/forbid-elements": "off",
+        "react/forbid-dom-props": [
+          "error",
+          {
+            "forbid": [
+              {
+                "propName": "style",
+                "message": "No inline styles: style data-ui parts in the component's CSS, reading tokens."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

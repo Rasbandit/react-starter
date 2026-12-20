@@ -5,7 +5,8 @@ _subdirectory: template
 # `_skip_if_exists` keeps a project-owned file that exists on copy (adopting an app). On update
 # copier would recreate one the project deleted, so `_exclude` drops every project-owned path
 # then. Keep both lists the same (check.sh deletes each and runs an update). The first four are
-# copier's default excludes, which setting `_exclude` replaces.
+# copier's default excludes, which setting `_exclude` replaces. `!src/ui/**` takes the UI kit
+# back out of `src/**`: src/ui is template-owned, so `copier update` brings kit changes.
 _exclude:
   - "~*"
   - "*.py[co]"
@@ -24,7 +25,11 @@ _exclude:
   - "{% if _copier_operation == 'update' %}README.md{% endif %}"
   - "{% if _copier_operation == 'update' %}docs/brief.md{% endif %}"
   - "{% if _copier_operation == 'update' %}docs/shared-modules.md{% endif %}"
+  - "{% if _copier_operation == 'update' %}docs/taste.md{% endif %}"
+  - "{% if _copier_operation == 'update' %}.size-limit.json{% endif %}"
+  - "{% if _copier_operation == 'update' %}tests/pages.ts{% endif %}"
   - "{% if _copier_operation == 'update' %}src/**{% endif %}"
+  - "{% if _copier_operation == 'update' %}!src/ui/**{% endif %}"
   - "{% if _copier_operation == 'update' %}public/**{% endif %}"
 _skip_if_exists:
   - package.json
@@ -40,7 +45,11 @@ _skip_if_exists:
   - README.md
   - docs/brief.md
   - docs/shared-modules.md
+  - docs/taste.md
+  - .size-limit.json
+  - tests/pages.ts
   - src/**
+  - "!src/ui/**"
   - public/**
 
 project_name:

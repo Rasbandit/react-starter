@@ -1,0 +1,58 @@
+/* Heading, Text and Link. Sizes, weights and colors come from tokens.css. */
+[data-ui="heading"],
+[data-ui="text"] {
+  margin: var(--space-none);
+}
+
+[data-ui="heading"] {
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-snug);
+  text-wrap: balance;
+}
+
+[data-ui="heading"][data-level="1"] {
+  font-size: var(--font-size-display);
+  line-height: var(--line-height-tight);
+}
+
+[data-ui="heading"][data-level="2"] {
+  font-size: var(--font-size-2xl);
+}
+
+[data-ui="heading"][data-level="3"] {
+  font-size: var(--font-size-xl);
+}
+
+[data-ui="text"] {
+  text-wrap: pretty;
+}
+
+[data-ui="text"][data-variant="body"] {
+  font-size: var(--font-size-base);
+}
+
+[data-ui="text"][data-variant="lead"] {
+  font-size: var(--font-size-lg);
+  color: var(--color-muted-foreground);
+}
+
+[data-ui="text"][data-variant="muted"] {
+  font-size: var(--font-size-base);
+  color: var(--color-muted-foreground);
+}
+
+[data-ui="text"][data-variant="small"] {
+  font-size: var(--font-size-sm);
+  color: var(--color-muted-foreground);
+}
+
+[data-ui="link"] {
+  color: var(--color-primary);
+  text-decoration-line: underline;
+  text-underline-offset: 0.2em;
+}
+
+[data-ui="link"]:hover,
+[data-ui="link"]:focus {
+  color: var(--color-primary-hover);
+}

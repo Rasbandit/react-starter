@@ -30,14 +30,29 @@
       "Edit(/.claude/settings.json)",
       "Edit(/.claude/settings.local.json)",
       "Edit(/.claude/hooks/**)",
-      "Edit(/.github/workflows/**)"
+      "Edit(/.github/workflows/**)",
+      "Edit(/stylelint.config.mjs)",
+      "Edit(/.size-limit.json)",
+      "Edit(/.mcp.json)",
+      "Edit(/gallery.html)",
+      "Edit(/src/ui/**)",
+      "Edit(/tests/support/**)",
+      "Edit(/tests/*.spec.ts)"
     ]
   },
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "cat \"$CLAUDE_PROJECT_DIR/docs/shared-modules.md\"" }
+          { "type": "command", "command": "cat \"$CLAUDE_PROJECT_DIR/docs/shared-modules.md\" && echo 'UI components (src/ui), reuse before writing markup:' && cd \"$CLAUDE_PROJECT_DIR/src/ui\" && ls [A-Z]*.tsx | grep -v test" }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/require-brief.sh" }
         ]
       }
     ],

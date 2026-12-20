@@ -3,9 +3,17 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react()],
+  // Each page is its own HTML file (index.html, gallery.html); an unknown path is a 404, so `just browser` finds
+  // broken links. An app with a client-side router switches to "spa".
+  appType: "mpa",
+  build: { rolldownOptions: { input: ["index.html", "gallery.html"] } },
   test: {
     environment: "jsdom",
-    // Changed-line coverage (`just coverage-changed`) reads this report. main.tsx only mounts the app.
-    coverage: { include: ["src/**"], exclude: ["src/main.tsx"] },
+    include: ["src/**/*.test.{ts,tsx}"],
+    // Changed-line coverage (`just coverage-changed`) reads this report. The entries only mount a page.
+    coverage: {
+      include: ["src/**"],
+      exclude: ["src/main.tsx", "src/ui/gallery/main.tsx", "src/ui/mount.tsx"],
+    },
   },
 });

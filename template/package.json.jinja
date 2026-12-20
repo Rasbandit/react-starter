@@ -8,10 +8,7 @@
     "build": "vite build",
     "preview": "vite preview"
   },
-  "dependencies": {
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
-  },
+  "dependencies": {% filter indent(2) | trim %}{% include 'template/.config/deps.json' %}{% endfilter %},
   "devDependencies": {% filter indent(2) | trim %}{% include 'template/.config/dev-deps.json' %}{% endfilter %},
   "engines": {
     "node": ">=22.12.0"

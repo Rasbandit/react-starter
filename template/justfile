@@ -5,13 +5,14 @@ import? 'project.just'
 
 default: check
 
-# Install dependencies (adding any template tool package.json lacks) and the git hooks.
+# Install dependencies (adding any template package package.json lacks), the ui-sdk skill and the git hooks.
 setup:
     bun install
     scripts/deps.sh
+    just skills
     @if [ -z "$(git rev-parse --show-prefix)" ]; then lefthook install; else echo "git hooks: add this app's lefthook.yml to 'extends' in the repo root's lefthook.yml, then run lefthook install there"; fi
 
-check: deps-check config-check fmt-check typecheck lint test coverage-changed unused dup build
+check: deps-check config-check fmt-check typecheck lint lint-css ui-check test coverage-changed unused dup build size browser lighthouse
 
 # Add or raise the template's tools in package.json (.config/dev-deps.json).
 deps:
@@ -37,6 +38,14 @@ typecheck:
 lint:
     oxlint --type-aware --deny-warnings --report-unused-disable-directives
 
+# CSS: tokens only (no literal colors, sizes, spacing, fonts), reduced motion, focus styles (stylelint.config.mjs).
+lint-css:
+    stylelint --max-warnings 0 --allow-empty-input 'src/**/*.css'
+
+# UI kit rules: ui-sdk and stylesheets only in src/ui, every component in the gallery, no literal colors in code.
+ui-check:
+    scripts/ui-check.sh
+
 test:
     vitest run --coverage.enabled --coverage.reporter=lcov --coverage.reporter=text-summary
 
@@ -58,6 +67,28 @@ dup:
 
 build:
     vite build
+
+# Bundle size budget of the built app (.size-limit.json). Run `just build` first.
+size:
+    size-limit
+
+# Browser checks of the built app (tests/pages.ts lists the pages): section fit at every screen size, axe
+# accessibility (WCAG AAA), rendered HTML, links, console errors. Uses the system Chrome. Run `just build` first.
+browser:
+    playwright test -c .config/playwright.config.ts
+
+# Lighthouse budgets on the built app (.config/lighthouserc.json): performance, accessibility, layout shift, weight.
+lighthouse:
+    lhci autorun --config=.config/lighthouserc.json
+
+# Known vulnerabilities (high and critical) in installed packages. Needs the network; CI runs it.
+audit:
+    bun audit --audit-level=high
+
+# The ui-sdk skill for Claude Code, from the installed package (so it matches its version). Git-ignored.
+skills:
+    mkdir -p .claude/skills
+    cp -R node_modules/@ui-sdk/core/skills/ui-sdk .claude/skills/
 
 secrets:
     gitleaks git --redact --no-banner

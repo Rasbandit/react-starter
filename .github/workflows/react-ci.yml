@@ -35,7 +35,10 @@ jobs:
         with: { tool: just }
       - run: bun install ${{ !inputs.self-test && '--frozen-lockfile' || '' }}
         working-directory: ${{ env.DIR }}
+      # just check includes the browser gates (Playwright and Lighthouse use the runner's Google Chrome).
       - run: just check
+        working-directory: ${{ env.DIR }}
+      - run: just audit
         working-directory: ${{ env.DIR }}
   commits:
     if: github.event_name == 'pull_request'
