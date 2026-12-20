@@ -6,9 +6,16 @@ import { Stack } from "../Stack";
 import { Text } from "../Text";
 
 /** Stands in for an app's router link (react-router's Link with `to={href}`): marks what it renders. */
-const renderSampleLink: RenderLink = ({ children, ...anchor }) => (
-  <a {...anchor} data-router="sample">
-    {children}
+const renderSampleLink: RenderLink = (props) => (
+  <a
+    href={props.href}
+    data-router="sample"
+    data-ui={props["data-ui"]}
+    data-variant={props["data-variant"]}
+    data-size={props["data-size"]}
+    aria-current={props["aria-current"]}
+  >
+    {props.children}
   </a>
 );
 

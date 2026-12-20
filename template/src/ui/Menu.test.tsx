@@ -5,14 +5,19 @@ import { Menu } from "./Menu";
 
 afterEach(cleanup);
 
-const renderRouted: RenderLink = ({ children, ...anchor }) => (
-  <a {...anchor} data-router="test">
-    {children}
+const renderRouted: RenderLink = (props) => (
+  <a href={props.href} data-ui={props["data-ui"]} data-router="test">
+    {props.children}
   </a>
 );
 
 // jsdom does not show popovers, so what is in an open menu counts as hidden there.
 const item = (name: string) => screen.findByRole("menuitem", { name, hidden: true });
+
+const places = [
+  { label: "Rooms", href: "/rooms" },
+  { label: "Docs", href: "https://example.com/docs" },
+];
 
 function open(): void {
   fireEvent.click(screen.getByRole("button", { name: "Ada" }));
@@ -20,7 +25,8 @@ function open(): void {
 
 test("runs an item's action", async () => {
   const logOut = vi.fn<() => void>();
-  render(<Menu trigger="Ada" items={[{ label: "Log out", onSelect: logOut }]} />);
+  const items = [{ label: "Log out", onSelect: logOut }];
+  render(<Menu trigger="Ada" items={items} />);
   expect(screen.queryByRole("menuitem", { hidden: true })).toBeNull();
   open();
   fireEvent.click(await item("Log out"));
@@ -30,14 +36,7 @@ test("runs an item's action", async () => {
 test("renders an href item as a link, through the app's router for a same-site one", async () => {
   render(
     <LinkProvider render={renderRouted}>
-      <Menu
-        trigger="Ada"
-        heading="Ada Lovelace"
-        items={[
-          { label: "Rooms", href: "/rooms" },
-          { label: "Docs", href: "https://example.com/docs" },
-        ]}
-      />
+      <Menu trigger="Ada" heading="Ada Lovelace" items={places} />
     </LinkProvider>,
   );
   open();

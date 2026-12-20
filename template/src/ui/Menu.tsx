@@ -6,6 +6,7 @@ import {
   MenuItem,
   MenuTrigger,
 } from "@ui-sdk/react/menu";
+import { useMemo } from "react";
 import type { ButtonVariant } from "./Button";
 import { MenuLink } from "./Link";
 import type { ControlSize } from "./scale";
@@ -33,18 +34,18 @@ interface MenuProps {
   readonly size?: ControlSize;
 }
 
+function LinkItem({ label, href }: { readonly label: string; readonly href: string }) {
+  const link = useMemo(() => <MenuLink href={href} />, [href]);
+  return (
+    <MenuItem value={label} data-ui="menu-item" render={link}>
+      {label}
+    </MenuItem>
+  );
+}
+
 function row(entry: MenuEntry) {
   if ("href" in entry) {
-    return (
-      <MenuItem
-        key={entry.label}
-        value={entry.label}
-        data-ui="menu-item"
-        render={<MenuLink href={entry.href} />}
-      >
-        {entry.label}
-      </MenuItem>
-    );
+    return <LinkItem key={entry.label} label={entry.label} href={entry.href} />;
   }
   return (
     <MenuItem

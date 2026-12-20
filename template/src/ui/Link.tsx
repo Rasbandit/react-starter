@@ -1,16 +1,18 @@
-import { createContext, useContext, type ComponentPropsWithRef, type ReactNode } from "react";
+import {
+  cloneElement,
+  createContext,
+  isValidElement,
+  useContext,
+  type ComponentPropsWithRef,
+  type ReactNode,
+} from "react";
 import type { ButtonVariant } from "./Button";
 import type { ControlSize } from "./scale";
 import "./button.css";
 import "./type.css";
 
-type AnchorProps = Omit<ComponentPropsWithRef<"a">, "href">;
-
-/**
- * What the app's router link receives: render an anchor with all of these (react-router: `to={href}`). Spread the rest:
- * a menu item's role, handlers and ref arrive that way.
- */
-interface RouterLinkProps extends Omit<AnchorProps, "children" | "aria-current"> {
+/** What the app's router link receives: render an anchor with these attributes (react-router: `to={href}`). */
+interface RouterLinkProps {
   readonly href: string;
   readonly children: ReactNode;
   readonly "data-ui": "link" | "button" | "menu-item";
@@ -44,22 +46,17 @@ function useRouterFor(href: string): RenderLink | undefined {
   return href.startsWith("/") && !href.startsWith("//") ? renderLink : undefined;
 }
 
-/** A menu item that navigates, for ui-sdk's `render`: the part's props and ref reach the anchor. */
-export function MenuLink({
-  href,
-  children,
-  "aria-current": _,
-  ...part
-}: AnchorProps & { readonly href: string }) {
+type MenuLinkProps = Omit<ComponentPropsWithRef<"a">, "href"> & { readonly href: string };
+
+/**
+ * A menu item that navigates, for ui-sdk's `render`. The part's role, handlers and ref are cloned onto the anchor (the
+ * app's router link forwards them), so a `render` function passes on only what LinkProvider names.
+ */
+export function MenuLink({ href, children, ...part }: MenuLinkProps) {
   const renderLink = useRouterFor(href);
-  if (renderLink !== undefined) {
-    return renderLink({ ...part, href, children, "data-ui": "menu-item" });
-  }
-  return (
-    <a {...part} href={href} data-ui="menu-item">
-      {children}
-    </a>
-  );
+  const link =
+    renderLink === undefined ? <a href={href}>{children}</a> : renderLink({ href, children, "data-ui": "menu-item" });
+  return isValidElement<MenuLinkProps>(link) ? cloneElement(link, part) : link;
 }
 
 interface LinkProps {

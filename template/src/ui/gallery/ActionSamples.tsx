@@ -42,6 +42,23 @@ function ControlledDialog() {
   );
 }
 
+function MenuSamples() {
+  return (
+    <>
+      <Heading id="menus" level={3}>
+        Menu
+      </Heading>
+      <Row>
+        {variants.map((variant) => (
+          <Menu key={variant} trigger={`${variant} menu`} variant={variant} items={menuItems} />
+        ))}
+        <Menu trigger="small menu" size="sm" heading="With a heading" items={menuItems} />
+        <Menu trigger="large menu" size="lg" items={menuItems} />
+      </Row>
+    </>
+  );
+}
+
 export function ActionSamples() {
   return (
     <Stack gap="sm">
@@ -73,16 +90,7 @@ export function ActionSamples() {
         </Dialog>
         <ControlledDialog />
       </Row>
-      <Heading id="menus" level={3}>
-        Menu
-      </Heading>
-      <Row>
-        {variants.map((variant) => (
-          <Menu key={variant} trigger={`${variant} menu`} variant={variant} items={menuItems} />
-        ))}
-        <Menu trigger="small menu" size="sm" heading="With a heading" items={menuItems} />
-        <Menu trigger="large menu" size="lg" items={menuItems} />
-      </Row>
+      <MenuSamples />
       <Row>
         <Button variant="secondary" onClick={announceSaved}>
           Show a toast
