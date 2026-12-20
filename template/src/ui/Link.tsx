@@ -1,4 +1,9 @@
-import { createContext, useContext, type ComponentPropsWithRef, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  type ComponentPropsWithRef,
+  type ReactNode,
+} from "react";
 import type { ButtonVariant } from "./Button";
 import type { ControlSize } from "./scale";
 import "./button.css";
@@ -45,7 +50,12 @@ function useRouterFor(href: string): RenderLink | undefined {
 }
 
 /** A menu item that navigates, for ui-sdk's `render`: the part's props and ref reach the anchor. */
-export function MenuLink({ href, children, "aria-current": _, ...part }: AnchorProps & { readonly href: string }) {
+export function MenuLink({
+  href,
+  children,
+  "aria-current": _,
+  ...part
+}: AnchorProps & { readonly href: string }) {
   const renderLink = useRouterFor(href);
   if (renderLink !== undefined) {
     return renderLink({ ...part, href, children, "data-ui": "menu-item" });
