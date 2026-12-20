@@ -46,10 +46,15 @@ test("suggests the options that match what is typed, each once", () => {
   expect(suggestions()).toEqual(["Iron Sword", "Iron Shield"]);
 });
 
+/** A fixed field's change handler: typing in it is all the test needs. */
+function ignore() {
+  return undefined;
+}
+
 test("a long catalog puts only the matching suggestions in the page", () => {
   const catalog = Array.from({ length: 500 }, (_, i) => `Item ${String(i)}`);
   render(
-    <Autocomplete label="Item" name="item" options={catalog} value="" onValueChange={() => {}} />,
+    <Autocomplete label="Item" name="item" options={catalog} value="" onValueChange={ignore} />,
   );
   type("Item 49");
   // Item 49 and Item 490 to 499; the other 489 would each be rendered and hidden on every key.
