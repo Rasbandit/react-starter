@@ -1,0 +1,53 @@
+/* Slider: a thin track in a touch-sized control; ui-sdk places the thumb and the filled part. */
+[data-ui="slider"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+[data-ui="slider-value"] {
+  color: var(--color-muted-foreground);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui="slider-control"] {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-control-md);
+  cursor: pointer;
+}
+
+[data-ui="slider-track"] {
+  position: relative;
+  flex: 1;
+  height: var(--size-track);
+  border-radius: var(--radius-full);
+  background: var(--color-secondary);
+  border: var(--size-border) solid var(--color-input);
+}
+
+[data-ui="slider-indicator"] {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+}
+
+[data-ui="slider-thumb"] {
+  width: var(--size-thumb);
+  height: var(--size-thumb);
+  border: var(--size-focus) solid var(--color-primary);
+  border-radius: var(--radius-full);
+  background: var(--color-background);
+  box-shadow: var(--shadow-sm);
+}
+
+[data-ui="slider-thumb"]:has(:focus-visible) {
+  outline: var(--size-focus) solid var(--color-focus);
+  outline-offset: var(--size-focus);
+}
+
+[data-ui="slider"][data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

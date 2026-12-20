@@ -1,4 +1,3 @@
-import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import {
   Select,
   SelectContent,
@@ -6,38 +5,46 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@ui-sdk/react/select";
-import "./field.css";
+import { FieldFrame, type FieldFrameProps } from "./field-frame";
 import "./select.css";
 
-/** One choice in a SelectField. */
+/** One choice in a SelectField: text only, for typeahead (the groups in view take a ChoiceOption). */
 export interface SelectOption {
   readonly value: string;
   readonly label: string;
 }
 
-interface SelectFieldProps {
-  readonly label: string;
+interface SelectFieldProps extends FieldFrameProps {
   readonly name: string;
   readonly options: readonly SelectOption[];
   /** Shown while nothing is chosen. */
   readonly placeholder: string;
-  readonly description?: string;
   readonly defaultValue?: string;
+  /** With onValueChange, the field is controlled; null shows the placeholder. */
+  readonly value?: string | null;
+  readonly onValueChange?: (value: string | null) => void;
+  readonly disabled?: boolean;
 }
 
 /** Choose one value from a popup list, with typeahead and arrow keys. */
 export function SelectField({
   label,
+  labelVisibility,
   name,
-  options,
-  placeholder,
   description,
-  defaultValue,
+  error,
+  options,
+  ...select
 }: SelectFieldProps) {
   return (
-    <Field data-ui="field" name={name}>
-      <FieldLabel data-ui="field-label">{label}</FieldLabel>
-      <Select placeholder={placeholder} {...(defaultValue === undefined ? {} : { defaultValue })}>
+    <FieldFrame
+      label={label}
+      labelVisibility={labelVisibility}
+      name={name}
+      description={description}
+      error={error}
+    >
+      <Select {...select}>
         <SelectTrigger data-ui="field-control">
           <SelectValue />
         </SelectTrigger>
@@ -49,9 +56,6 @@ export function SelectField({
           ))}
         </SelectContent>
       </Select>
-      {description === undefined ? undefined : (
-        <FieldDescription data-ui="field-description">{description}</FieldDescription>
-      )}
-    </Field>
+    </FieldFrame>
   );
 }

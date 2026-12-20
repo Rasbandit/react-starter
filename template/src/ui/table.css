@@ -1,0 +1,44 @@
+/* Table: rows divided by a hairline; the scroll box keeps a wide table inside the screen. */
+[data-ui="table-scroll"] {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+[data-ui="table"] {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+[data-ui="table-caption"] {
+  padding-block-end: var(--space-sm);
+  font-weight: var(--font-weight-bold);
+  text-align: start;
+}
+
+[data-ui="table-header"],
+[data-ui="table-cell"] {
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: var(--size-border) solid var(--color-border);
+  vertical-align: middle;
+}
+
+[data-ui="table-header"] {
+  color: var(--color-muted-foreground);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+[data-ui="table-cell"] {
+  font-weight: var(--font-weight-regular);
+}
+
+[data-ui="table-header"][data-align="start"],
+[data-ui="table-cell"][data-align="start"] {
+  text-align: start;
+}
+
+[data-ui="table-header"][data-align="end"],
+[data-ui="table-cell"][data-align="end"] {
+  text-align: end;
+}

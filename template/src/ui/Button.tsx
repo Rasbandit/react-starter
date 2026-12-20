@@ -12,6 +12,8 @@ interface ButtonProps {
   readonly size?: ControlSize;
   readonly type?: "button" | "submit" | "reset";
   readonly disabled?: boolean;
+  /** Names a button whose text is a symbol ("×") for screen readers; the name starts with what it shows, if text. */
+  readonly label?: string;
   /** Return a Promise to keep the button pending (it ignores presses) until it settles. */
   readonly onClick?: () => unknown;
   /** Read to screen readers when an action takes over a second. */
@@ -24,10 +26,18 @@ export function Button({
   variant = "primary",
   size = "md",
   type = "button",
+  label,
   ...rest
 }: ButtonProps) {
   return (
-    <Base data-ui="button" data-variant={variant} data-size={size} type={type} {...rest}>
+    <Base
+      data-ui="button"
+      data-variant={variant}
+      data-size={size}
+      type={type}
+      aria-label={label}
+      {...rest}
+    >
       {children}
     </Base>
   );

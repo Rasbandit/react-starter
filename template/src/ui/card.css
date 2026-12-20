@@ -8,3 +8,11 @@
   background: var(--color-surface);
   box-shadow: var(--shadow-sm);
 }
+
+[data-ui="card-header"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: center;
+  justify-content: space-between;
+}

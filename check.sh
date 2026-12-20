@@ -317,12 +317,14 @@ uvx copier copy --quiet --defaults --vcs-ref="$prev" -d project_name=demo "$here
   fi
   cp "$out/index.html" index.html
   cp "$out/tsconfig.json" tsconfig.json
+  cp "$out/src/styles/tokens.css" src/styles/tokens.css
+  cp "$out/.size-limit.json" .size-limit.json
   just debt >/dev/null 2>&1
   git add -A && LEFTHOOK=0 git commit -qm "chore: upgrade steps"
   git update-ref refs/remotes/origin/main HEAD
   just check >"$log" 2>&1 || { cat "$log"; die "the updated project fails just check"; }
 )
-echo "ok: with the upgrade steps (vite.config.ts, index.html, tsconfig.json, just debt) every gate passes"
+echo "ok: with the upgrade steps (vite.config.ts, index.html, tsconfig.json, tokens.css, .size-limit.json, just debt) every gate passes"
 
 echo "== 14 debt mode"
 just debt >/dev/null 2>&1
@@ -437,6 +439,9 @@ printf '[data-ui="bad"] {\n  padding: 12px;\n}\n' > src/ui/bad.css
 rejects "declaration-strict-value" just lint-css; reset "$init"
 printf '[data-ui="bad"] {\n  animation-name: spin;\n}\n' > src/ui/bad.css
 rejects "media-prefers-reduced-motion" just lint-css; reset "$init"
+# A project whose tokens.css lacks a token the kit reads (the status tones came after it was seeded) hears which.
+sed -i '/--color-success-surface:/d' src/styles/tokens.css
+rejects "color-success-surface" just lint-css; reset "$init"
 printf '/* stylelint-disable */\n[data-ui="bad"] {\n  padding: 12px;\n}\n' > src/ui/bad.css
 rejects "suppression comment" just config-check; reset "$init"
 echo '{"rules": {}}' > .stylelintrc.json
@@ -488,7 +493,8 @@ browser_rejects() { # browser_rejects WHY: build the bad example and run the bro
   rejects "$1" just browser
   reset "$init"
 }
-sed -i 's|<Text variant="lead">|<Text variant="lead">Supercalifragilisticexpialidociousandthensomemoretexttorunofftheedge |' src/App.tsx
+# Text breaks long words, so the overflow comes from what keeps to one line: a button-looking link.
+sed -i 's|<Link href="/gallery.html">gallery</Link>|<Link href="/gallery.html" variant="primary">Supercalifragilisticexpialidociousandthensomemoretexttorunofftheedge</Link>|' src/App.tsx
 browser_rejects "scrolls sideways"
 sed -i 's|--color-muted-foreground: oklch(40% 0.02 265deg);|--color-muted-foreground: oklch(75% 0.02 265deg);|' src/styles/tokens.css
 browser_rejects "color-contrast"

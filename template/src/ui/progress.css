@@ -1,0 +1,82 @@
+/* Progress: the label and value on one line, the bar under them. Spinner: a turning ring for work of unknown length. */
+[data-ui="progress"] {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-xs) var(--space-sm);
+  align-items: baseline;
+}
+
+[data-ui="progress-label"] {
+  font-weight: var(--font-weight-medium);
+}
+
+[data-ui="progress-value"] {
+  color: var(--color-muted-foreground);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui="progress-track"] {
+  grid-column: 1 / -1;
+  height: var(--size-track);
+  overflow: hidden;
+  border: var(--size-border) solid var(--color-input);
+  border-radius: var(--radius-full);
+  background: var(--color-secondary);
+}
+
+[data-ui="progress-indicator"] {
+  height: 100%;
+  background: var(--color-primary);
+}
+
+[data-ui="spinner"] {
+  display: inline-block;
+  flex: none;
+  width: var(--size-spinner);
+  height: var(--size-spinner);
+  border: var(--size-focus) solid var(--color-border);
+  border-top-color: var(--color-primary);
+  border-radius: var(--radius-full);
+  vertical-align: middle;
+}
+
+/* Unknown progress: a full bar, pulsing where motion is allowed. */
+[data-ui="progress"][data-indeterminate] [data-ui="progress-indicator"] {
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-ui="progress-indicator"] {
+    transition-duration: var(--duration-fast);
+    transition-property: width;
+    transition-timing-function: var(--ease-standard);
+  }
+
+  [data-ui="progress"][data-indeterminate] [data-ui="progress-indicator"] {
+    animation-name: progress-pulse;
+    animation-duration: var(--duration-spin);
+    animation-timing-function: var(--ease-standard);
+    animation-iteration-count: infinite;
+    animation-direction: alternate;
+  }
+
+  [data-ui="spinner"] {
+    animation-name: spinner-turn;
+    animation-duration: var(--duration-spin);
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+}
+
+@keyframes progress-pulse {
+  to {
+    opacity: 0.4;
+  }
+}
+
+@keyframes spinner-turn {
+  to {
+    rotate: 1turn;
+  }
+}

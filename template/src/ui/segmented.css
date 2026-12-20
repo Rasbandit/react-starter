@@ -1,0 +1,54 @@
+/* SegmentedControl: a track of options; the indicator sits behind the chosen one (ui-sdk places it). */
+[data-ui="segmented"] {
+  position: relative;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  align-self: flex-start;
+  padding: var(--space-2xs);
+  border-radius: var(--radius-md);
+  background: var(--color-secondary);
+}
+
+[data-ui="segmented-indicator"] {
+  position: absolute;
+  top: var(--segmented-control-indicator-top);
+  left: var(--segmented-control-indicator-left);
+  width: var(--segmented-control-indicator-width);
+  height: var(--segmented-control-indicator-height);
+  border-radius: var(--radius-sm);
+  background: var(--color-background);
+  box-shadow: var(--shadow-sm);
+}
+
+[data-ui="segmented-indicator"]:not([data-visible]) {
+  visibility: hidden;
+}
+
+[data-ui="segmented-item"] {
+  position: relative;
+  display: inline-flex;
+  gap: var(--space-xs);
+  align-items: center;
+  min-height: var(--size-control-sm);
+  padding: var(--space-none) var(--space-md);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-secondary-foreground);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+[data-ui="segmented-item"][data-checked] {
+  color: var(--color-foreground);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-ui="segmented-indicator"] {
+    transition-duration: var(--duration-fast);
+    transition-property: left, top, width, height;
+    transition-timing-function: var(--ease-standard);
+  }
+}

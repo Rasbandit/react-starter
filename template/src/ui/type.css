@@ -1,7 +1,10 @@
 /* Heading, Text and Link. Sizes, weights and colors come from tokens.css. */
+
+/* A word longer than the line (a long name, a URL) breaks instead of pushing the page sideways on a phone. */
 [data-ui="heading"],
 [data-ui="text"] {
   margin: var(--space-none);
+  overflow-wrap: break-word;
 }
 
 [data-ui="heading"] {
@@ -55,4 +58,19 @@
 [data-ui="link"]:hover,
 [data-ui="link"]:focus {
   color: var(--color-primary-hover);
+}
+
+[data-ui="link"][aria-current="page"] {
+  font-weight: var(--font-weight-bold);
+  text-decoration-line: none;
+}
+
+[data-ui="code"] {
+  padding: var(--space-2xs) var(--space-xs);
+  border-radius: var(--radius-sm);
+  background: var(--color-secondary);
+  color: var(--color-secondary-foreground);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
 }

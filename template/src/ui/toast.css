@@ -1,0 +1,60 @@
+/* Toasts: a column in the bottom corner, each a toned card (tone.css) with its close button. */
+[data-ui="toasts"] {
+  position: fixed;
+  inset-inline-end: var(--space-md);
+  bottom: var(--space-md);
+  z-index: var(--layer-toast);
+  width: var(--size-toast);
+  max-width: var(--size-screen-inset-width);
+}
+
+/* ui-sdk's list of toasts inside the region. */
+[data-ui="toasts"] [data-slot="toast-list"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: var(--space-none);
+  padding: var(--space-none);
+  list-style: none;
+}
+
+[data-ui="toast"] {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2xs) var(--space-sm);
+  align-items: center;
+  padding: var(--space-sm) var(--space-md);
+  border-width: var(--size-border);
+  border-style: solid;
+  border-inline-start-width: var(--size-focus);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+[data-ui="toast-title"] {
+  font-weight: var(--font-weight-medium);
+}
+
+[data-ui="toast-description"] {
+  grid-column: 1;
+  font-size: var(--font-size-sm);
+}
+
+[data-ui="toast"] [data-ui="button"] {
+  grid-row: 1;
+  grid-column: 2;
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-ui="toast"] {
+    transition-duration: var(--duration-fast);
+    transition-property: opacity;
+    transition-timing-function: var(--ease-standard);
+  }
+
+  [data-ui="toast"][data-starting-style],
+  [data-ui="toast"][data-ending-style] {
+    opacity: 0;
+  }
+}
