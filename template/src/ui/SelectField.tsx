@@ -6,6 +6,7 @@ import {
   SelectValue,
 } from "@ui-sdk/react/select";
 import { FieldFrame, type FieldFrameProps } from "./field-frame";
+import "./popup.css";
 import "./select.css";
 
 /** One choice in a SelectField: text only, for typeahead (the groups in view take a ChoiceOption). */

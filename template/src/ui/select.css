@@ -1,4 +1,4 @@
-/* SelectField: the trigger wears the field look (field.css); the list pops over the page. */
+/* SelectField: the trigger wears the field look (field.css); the list pops over the page (popup.css). */
 [data-ui="field"] [data-slot="select-trigger"] {
   display: flex;
   align-items: center;
@@ -11,28 +11,8 @@
   color: var(--color-muted-foreground);
 }
 
-[data-ui="select-content"] {
-  z-index: var(--layer-overlay);
-  min-width: var(--anchor-width);
-  max-height: var(--available-height);
-  margin: var(--space-none);
-  padding: var(--space-xs);
-  overflow: auto;
-  border: var(--size-border) solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-background);
-  color: var(--color-foreground);
-  box-shadow: var(--shadow-lg);
-}
-
 [data-ui="select-item"] {
   padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-[data-ui="select-item"][data-highlighted] {
-  background: var(--color-secondary);
 }
 
 [data-ui="select-item"][data-selected] {
