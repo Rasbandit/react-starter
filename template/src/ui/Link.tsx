@@ -1,9 +1,4 @@
-import {
-  createContext,
-  useContext,
-  type ComponentPropsWithRef,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, type ComponentPropsWithRef, type ReactNode } from "react";
 import type { ButtonVariant } from "./Button";
 import type { ControlSize } from "./scale";
 import "./button.css";

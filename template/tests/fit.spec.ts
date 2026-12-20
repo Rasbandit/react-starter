@@ -1,6 +1,7 @@
 // Template-owned. Section fit (skill: section-fit): every page in tests/pages.ts at every screen size. Each box (a
 // Section with height "screen" marks its content data-fit) must fit the screen once in view, clear of `avoid`, and the
-// page must not scroll sideways. An AppShell's nav links sit on one row. A page with "fit": true in debt.json (tests/support/debt.ts) is skipped.
+// page must not scroll sideways. An AppShell's nav links sit on one row. A page with "fit": true in debt.json
+// (tests/support/debt.ts) is skipped.
 import { expect, test } from "@playwright/test";
 import { PAGES } from "./pages";
 import { pageDebt } from "./support/debt";
