@@ -606,11 +606,11 @@ git update-ref refs/remotes/origin/main HEAD
 prepush() { echo "refs/heads/main $(git rev-parse HEAD) refs/heads/main $(git rev-parse HEAD~1)" | lefthook run pre-push origin x > "$log" 2>&1; }
 echo 'fn main() {}' > main.rs && git add -A && git commit -qm "feat: server only"
 prepush
-grep -q "demo-lint (skip)" "$log" || { cat "$log"; die "a server-only push ran the app's pre-push lint"; }
+grep -q "no matching push files" "$log" || { cat "$log"; die "a server-only push ran the app's pre-push lint"; }
 git reset -q --hard HEAD~1
 add 'export const more = 1;' web/src/config.ts && git add -A && git commit -qm "feat: app change"
 prepush || true
-grep -q "demo-lint (skip)" "$log" && { cat "$log"; die "a push that changes the app skipped its pre-push lint"; }
+grep -q "no matching push files" "$log" && { cat "$log"; die "a push that changes the app skipped its pre-push lint"; }
 echo "ok: the app's pre-push lint runs when a push changes its files and skips a server-only push"
 git reset -q --hard HEAD~1
 add 'export const spaced   =  1' web/src/config.ts && git add -A
