@@ -30,7 +30,7 @@ export function CheckboxGroup({
       description={description}
       disabled={disabled}
     >
-      {/* The fieldset already names the group, so ui-sdk's group inside stays unnamed (no second "group" read). */}
+      {/* No ids passed: the fieldset names the group, and ui-sdk names its own group from the same legend. */}
       {() => (
         <Base
           data-ui="choices"

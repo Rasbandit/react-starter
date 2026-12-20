@@ -8,7 +8,7 @@ import {
 import { FieldFrame, type FieldFrameProps } from "./field-frame";
 import "./select.css";
 
-/** One choice in a SelectField, RadioGroup, CheckboxGroup or SegmentedControl. */
+/** One choice in a SelectField: text only, for typeahead (the groups in view take a ChoiceOption). */
 export interface SelectOption {
   readonly value: string;
   readonly label: string;

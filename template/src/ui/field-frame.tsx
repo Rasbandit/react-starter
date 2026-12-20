@@ -12,7 +12,10 @@ export interface FieldFrameProps {
   readonly name?: string;
   /** Help under the field; errors show below it. */
   readonly description?: string;
-  /** An error from the server: shown at once, cleared when the value changes. */
+  /**
+   * An error from the server: shown at once, and the field reads as invalid until you pass undefined (clear it when
+   * the value changes or the form is sent again). While it is set, the browser's own checks stay hidden.
+   */
   readonly error?: string;
 }
 

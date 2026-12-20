@@ -1,21 +1,14 @@
 import { Toast, ToastClose, ToastDescription, ToastRegion, ToastTitle } from "@ui-sdk/react/toast";
 import type { ReactNode } from "react";
-import type { Tone } from "./scale";
+import { toneOfToast } from "./notify";
 import "./button.css";
 import "./tone.css";
 import "./toast.css";
 
-const TONE: Readonly<Record<string, Tone>> = {
-  info: "info",
-  success: "success",
-  warning: "warning",
-  error: "danger",
-};
-
 /** One toast: its tone from its type, the message, the detail and a close button. */
 function renderToast({ type }: { readonly type?: string }): ReactNode {
   return (
-    <Toast data-ui="toast" data-tone={TONE[type ?? ""] ?? "neutral"}>
+    <Toast data-ui="toast" data-tone={toneOfToast(type)}>
       <ToastTitle data-ui="toast-title" />
       <ToastDescription data-ui="toast-description" />
       <ToastClose data-ui="button" data-variant="ghost" data-size="sm">

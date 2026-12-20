@@ -69,17 +69,25 @@ interface ChoiceRowProps {
   readonly label: ReactNode;
   readonly description?: string | undefined;
   readonly name?: string | undefined;
+  /** "regular" for a choice among others (a checkbox or radio row); "medium" for a setting that stands alone (a Switch). */
+  readonly weight?: "regular" | "medium";
   /** Renders the box, named by the label's id (aria-labelledby): a label's for= does not name an ARIA widget. */
   readonly children: (labelId: string) => ReactNode;
 }
 
-/** A checkbox or radio and its label in a row; pressing the label presses the box. */
-export function ChoiceRow({ label, description, name, children }: ChoiceRowProps) {
+/** A checkbox, radio or switch and its label in a row; pressing the label presses the control. */
+export function ChoiceRow({
+  label,
+  description,
+  name,
+  weight = "regular",
+  children,
+}: ChoiceRowProps) {
   const id = `choice${useId()}`;
   return (
     <Field data-ui="field" data-layout="inline" {...(name === undefined ? {} : { name })}>
       {children(id)}
-      <FieldLabel data-ui="field-label" data-weight="regular" id={id}>
+      <FieldLabel data-ui="field-label" data-weight={weight} id={id}>
         {label}
       </FieldLabel>
       {description === undefined ? undefined : (
