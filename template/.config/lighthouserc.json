@@ -1,8 +1,10 @@
 {
   "ci": {
     "collect": {
-      "staticDistDir": "./dist",
-      "url": ["http://localhost/index.html"],
+      "startServerCommand": "scripts/preview.sh 4397",
+      "startServerReadyPattern": "Local",
+      "startServerReadyTimeout": 60000,
+      "url": ["http://127.0.0.1:4397/index.html"],
       "numberOfRuns": 3,
       "settings": {
         "chromeFlags": "--no-sandbox --headless=new"

@@ -10,7 +10,7 @@ export default defineConfig({
   outputDir: "../node_modules/.playwright",
   use: { baseURL: "http://127.0.0.1:4398", channel: "chrome" },
   webServer: {
-    command: "vite preview --port 4398 --strictPort --host 127.0.0.1",
+    command: "scripts/preview.sh 4398",
     cwd: "..",
     url: "http://127.0.0.1:4398",
     reuseExistingServer: false,
