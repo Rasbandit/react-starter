@@ -28,23 +28,32 @@ async function animationsDone(page: Page): Promise<void> {
   });
 }
 
-/** Opens each dialog in turn (one at a time), runs axe on it, and closes it. */
+/** Opens each dialog and suggestion list in turn (one at a time), runs axe on it, and closes it. */
 async function openEach(page: Page, off: readonly string[], i = 0): Promise<string[]> {
-  const openers = page.locator('[data-slot="dialog-trigger"]');
+  const openers = page.locator(
+    '[data-slot="dialog-trigger"], [data-slot="autocomplete-input"]:enabled',
+  );
   if (i >= (await openers.count())) {
     return [];
   }
-  await openers.nth(i).click();
+  const opener = openers.nth(i);
+  await opener.click();
+  if ((await opener.getAttribute("data-slot")) === "autocomplete-input") {
+    await opener.press("ArrowDown");
+    await expect(opener).toHaveAttribute("aria-expanded", "true");
+  }
   await animationsDone(page);
   const found = await violations(page, off);
   await page.keyboard.press("Escape");
   await animationsDone(page);
-  return [...found.map((v) => `dialog ${i}: ${v}`), ...(await openEach(page, off, i + 1))];
+  return [...found.map((v) => `popup ${i}: ${v}`), ...(await openEach(page, off, i + 1))];
 }
 
 for (const { path } of PAGES) {
   const off = pageDebt(path).axe ?? [];
   test(`a11y ${path}`, async ({ page }) => {
+    // One axe pass per popup.
+    test.slow();
     const errors: string[] = [];
     page.on("console", (m) => {
       if (m.type() === "error") {
@@ -57,7 +66,7 @@ for (const { path } of PAGES) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
     expect(await violations(page, off), "axe (closed)").toEqual([]);
-    expect(await openEach(page, off), "axe (dialogs open)").toEqual([]);
+    expect(await openEach(page, off), "axe (popups open)").toEqual([]);
     expect(errors, "console").toEqual([]);
   });
 }

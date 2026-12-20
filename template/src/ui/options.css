@@ -1,0 +1,38 @@
+/* The list of choices that pops over the page: SelectField and Autocomplete. */
+[data-ui="options"] {
+  z-index: var(--layer-overlay);
+  min-width: var(--anchor-width);
+  max-height: var(--available-height);
+  margin: var(--space-none);
+  padding: var(--space-xs);
+  overflow: auto;
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-background);
+  color: var(--color-foreground);
+  box-shadow: var(--shadow-lg);
+}
+
+[data-ui="option"] {
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+[data-ui="option"][data-highlighted] {
+  background: var(--color-secondary);
+}
+
+[data-ui="option"][data-selected] {
+  font-weight: var(--font-weight-bold);
+}
+
+[data-ui="options-empty"]:not(:empty) {
+  padding: var(--space-sm) var(--space-md);
+  color: var(--color-muted-foreground);
+}
+
+/* Focus stays in the input, so the suggestion the arrow keys are on wears the focus ring. */
+[data-ui="options"][data-modality="keyboard"] [data-highlighted] {
+  outline: var(--size-focus) solid var(--color-focus);
+}

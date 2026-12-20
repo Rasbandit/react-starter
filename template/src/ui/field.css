@@ -1,4 +1,4 @@
-/* TextField, SelectField and Switch: a label, the control, help and errors. */
+/* TextField, SelectField, Autocomplete and Switch: a label, the control, help and errors. */
 [data-ui="field"] {
   display: flex;
   flex-direction: column;

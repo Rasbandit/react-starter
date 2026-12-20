@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Autocomplete } from "../Autocomplete";
 import { FileField } from "../FileField";
 import { Heading } from "../Heading";
 import { NumberField } from "../NumberField";
@@ -15,7 +17,7 @@ export function FormSamples() {
   return (
     <Stack gap="md">
       <Heading id="forms" level={2}>
-        TextField, NumberField, SelectField, FileField, Switch
+        TextField, NumberField, SelectField, Autocomplete, FileField, Switch
       </Heading>
       <TextField
         label="Name"
@@ -41,6 +43,7 @@ export function FormSamples() {
       <TextField label="Message" name="message" type="multiline" maxLength={2000} />
       <TextField label="Room code" name="code" disabled defaultValue="K7Q2" />
       <OtherFields />
+      <SuggestionFields />
     </Stack>
   );
 }
@@ -68,6 +71,44 @@ function OtherFields() {
         description="Each file adds one game to the room."
       />
       <Switch label="Email me updates" name="updates" description="At most one a month." />
+    </>
+  );
+}
+
+const items: readonly string[] = ["Iron Sword", "Iron Shield", "Lantern", "Rope"];
+
+/** Autocomplete: empty, filled with free text, invalid and disabled. */
+function SuggestionFields() {
+  const [item, setItem] = useState("");
+  const [extra, setExtra] = useState("Rubber duck");
+  return (
+    <>
+      <Autocomplete
+        label="Starting item"
+        name="starting-item"
+        options={items}
+        value={item}
+        onValueChange={setItem}
+        placeholder="Type to search"
+        description="Pick a suggestion or type your own."
+      />
+      <Autocomplete
+        label="Banned item"
+        name="banned-item"
+        options={items}
+        value={extra}
+        onValueChange={setExtra}
+        error="That item is not in the catalog."
+        required
+      />
+      <Autocomplete
+        label="Locked item"
+        name="locked-item"
+        options={items}
+        value="Lantern"
+        onValueChange={setItem}
+        disabled
+      />
     </>
   );
 }
