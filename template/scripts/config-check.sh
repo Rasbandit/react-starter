@@ -126,12 +126,13 @@ script=$(cat <<'JS'
   // Debt lists: exact files that origin/main already has, so a new file always gets every rule.
   const old = new Set(await list("old"));
   const glob = (f) => typeof f !== "string" || /[*?[{!]/.test(f) || f.endsWith("/");
-  // oxfmt (.prettierignore), oxlint and stylelint match a path with no slash in every folder.
+  // oxfmt (.prettierignore), oxlint and stylelint match a path with no slash in every folder
+  // (byName); ui-check and the browser checks match the exact path.
   const all = await list("files");
-  const oldFile = (where, f) => {
+  const oldFile = (where, f, byName = true) => {
     if (glob(f)) errors.push(`${where}: lists exact files, not ${JSON.stringify(f)}`);
     else if (!old.has(f)) errors.push(`${where}: ${f} is not on origin/main; debt is only for files that existed before (fix new code)`);
-    else if (!f.includes("/")) {
+    else if (byName && !f.includes("/")) {
       for (const other of all.filter((p) => p !== f && p.endsWith(`/${f}`))) {
         errors.push(`${where}: ${f} also covers ${other}; rename one of them or pay off this debt`);
       }
@@ -159,21 +160,21 @@ script=$(cat <<'JS'
   const more = (await extra.exists()) ? await extra.json() : {};
   const known = { stylelint: 1, ui: 1, pages: 1, audit: 1 };
   for (const k of Object.keys(more)) if (!known[k]) errors.push(`debt.json: unknown key ${k} (stylelint, ui, pages, audit)`);
-  const lists = (where, obj, keys) => {
+  const lists = (where, obj, keys, byName = true) => {
     for (const [k, files] of Object.entries(obj ?? {})) {
       if (keys && !keys.includes(k)) errors.push(`debt.json: ${where}.${k} is not one of ${keys.join(", ")}`);
       else if (!Array.isArray(files) || !files.length) errors.push(`debt.json: ${where}.${k} must be a non-empty list of files`);
-      else for (const f of files) oldFile(`debt.json ${where}.${k}`, f);
+      else for (const f of files) oldFile(`debt.json ${where}.${k}`, f, byName);
     }
   };
   lists("stylelint", more.stylelint);
-  lists("ui", more.ui, ["stylesheets", "imports", "colors", "elements"]);
+  lists("ui", more.ui, ["stylesheets", "imports", "colors", "elements"], false);
   // A page with browser debt: its HTML file must be on origin/main too ("/" is index.html).
   const pageKeys = { fit: "boolean", links: "boolean", axe: "list", html: "list", lighthouse: "list" };
   for (const [path, d] of Object.entries(more.pages ?? {})) {
     if (!listed.has(path)) errors.push(`debt.json: pages.${path} is not in tests/pages.ts`);
     const html = `${path.slice(1)}${path.endsWith("/") ? "index.html" : ""}`;
-    oldFile(`debt.json pages.${path}`, html);
+    oldFile(`debt.json pages.${path}`, html, false);
     for (const [k, v] of Object.entries(d)) {
       const ok = pageKeys[k] === "boolean" ? v === true : pageKeys[k] === "list" && Array.isArray(v) && v.length && v.every((x) => typeof x === "string" && x);
       if (!ok) errors.push(`debt.json: pages.${path}.${k}: use fit/links: true, or axe/html/lighthouse: [rule ids]`);
