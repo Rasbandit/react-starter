@@ -44,7 +44,10 @@
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "cat \"$CLAUDE_PROJECT_DIR/docs/shared-modules.md\" && echo 'UI components (src/ui), reuse before writing markup:' && cd \"$CLAUDE_PROJECT_DIR/src/ui\" && ls [A-Z]*.tsx | grep -v test" }
+          {
+            "type": "command",
+            "command": "cat \"$CLAUDE_PROJECT_DIR/docs/shared-modules.md\" && echo 'UI components (src/ui), reuse before writing markup:' && cd \"$CLAUDE_PROJECT_DIR/src/ui\" && ls [A-Z]*.tsx | grep -v test"
+          }
         ]
       }
     ],

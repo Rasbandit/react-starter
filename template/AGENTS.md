@@ -10,8 +10,14 @@ Template-owned: `copier update` overwrites this file. Project rules go in `docs/
 - Settings and environment variables are read only in `src/config.ts`.
 
 ## UI kit
-Not chosen yet. Components, design tokens and UI rules will come from the starter's UI kit; until then keep UI
-plain and semantic (`main`, `section`, `button`, not `div` soup), and put shared components in `src/ui/`.
+Components wrap [ui-sdk](https://ui-sdk.dev) (`@ui-sdk/react`, beta: behaviour, focus and ARIA, no styles) and are styled only through design tokens. Never build one-off UI.
+- Before writing UI: read `docs/brief.md`, `docs/taste.md`, the gallery (`just build`, then `/gallery.html` in `vite preview`) and `src/ui/`. For ui-sdk itself follow its skill (`.claude/skills/ui-sdk`, `just skills`) and read `node_modules/@ui-sdk/react/docs/llms.txt`.
+- Reuse a component; if it does not fit, add a variant in `src/ui/` and show it in the gallery. A new component needs the owner's yes (skill: `add-component`). Anything ui-sdk ships (select, menu, tabs, tooltip, combobox...) is wrapped from it, never hand-built.
+- Who owns what: `src/styles/tokens.css` is the only place for design values (OKLCH colors, type, space, sizes, radius, shadows, motion, layers); the project owns it and `docs/taste.md`. `src/ui/` (components, their CSS, the gallery) is template-owned: change it in the starter (skill: `promote-pattern`), and `copier update` brings it.
+- App code composes `src/ui` components only: no raw `div`, `span`, `p`, headings, `a`, `button` or form elements, no `className` or `style` (`just lint`), no ui-sdk import, stylesheet or literal color (`just ui-check`). Layout is `Section`, `Stack` and `Row` with token gaps.
+- Component CSS styles its own `data-ui` parts and reads tokens; a literal value, a bare element or class selector, or motion outside `prefers-reduced-motion` fails `just lint-css`.
+- Sections size themselves: a card takes the height its text needs; artwork shrinks into what is left, never a fixed share of the height. A `Section` with `height="screen"` is checked at every screen size (skill: `section-fit`). Add each new page to `tests/pages.ts` (and to `build.rolldownOptions.input` in `vite.config.ts`).
+- Loading: content in its final place on first paint (sized media, space reserved for late content), no layout shift, scripts and heavy parts last. `just lighthouse` and `just size` hold the budgets; whether it looks right is checked by eye (skill: `visual-check`).
 
 ## Code
 - Write the failing test first. A test checks behaviour a user or caller sees, not a restated constant or the implementation's own logic. Query by role and label (Testing Library), not by test id or class.
@@ -20,7 +26,7 @@ plain and semantic (`main`, `section`, `button`, not `div` soup), and put shared
 - No suppression comments (`oxlint-disable`, `@ts-ignore`, `@ts-expect-error`; `just config-check` fails on them). If a rule is wrong here, ask.
 
 ## Gates
-- Warnings are errors. Do not loosen a lint, a compiler option or a gate, and do not edit template-owned files (`.config/`, `scripts/`, `justfile`, `lefthook.yml`, `.oxfmtrc.json`, this file); ask. `just config-check` fails when a project config turns off what the template's base turns on.
-- `just check` must pass before work is done. The Stop hook type-checks and lints the files you changed; it lets you stop on a second try, so a red lint there is still your work to fix.
+- Warnings are errors. Do not loosen a lint, a compiler option, a budget or a gate, and do not edit template-owned files (`.config/`, `scripts/`, `justfile`, `lefthook.yml`, `.oxfmtrc.json`, `stylelint.config.mjs`, `src/ui/`, `tests/support/`, `tests/*.spec.ts`, this file); ask. `just config-check` fails when a project config turns off what the template's base turns on.
+- `just check` must pass before work is done (it builds the app and runs the browser checks and Lighthouse in the system Chrome); after a visible change, also run the `visual-check` skill. The Stop hook type-checks and lints the files you changed; it lets you stop on a second try, so a red lint there is still your work to fix.
 - Changed lines need tests: `just coverage-changed` fails when under 90% of the changed executable lines ran in a test.
 - When a correction repeats, use the `promote-pattern` skill.

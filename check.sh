@@ -152,10 +152,10 @@ add $'// @ts-expect-error: wrong type\nexport const n: number = "x";' src/config
 rejects "suppression comment" just config-check; reset "$init"
 # Without coverage.include an untested file is missing from the report, so changed-line coverage
 # passes it (an adopted app's vite.config.ts usually has no include).
-sed -i 's|coverage: { include: \["src/\*\*"\], exclude: \["src/main.tsx"\] },||' vite.config.ts
+sed -i 's|coverage: { include: \["src/\*\*"\], exclude: entries },||' vite.config.ts
 grep -q 'coverage:' vite.config.ts && die "fixture: vite.config.ts still sets coverage"
 rejects 'coverage.include must list "src/\*\*"' just config-check; reset "$init"
-sed -i 's|exclude: \["src/main.tsx"\]|exclude: ["src/main.tsx", "src/**/*.ts"]|' vite.config.ts
+sed -i 's|exclude: entries|exclude: [...entries, "src/**/*.ts"]|' vite.config.ts
 rejects "coverage.exclude lists exact files" just config-check; reset "$init"
 echo 'export default {};' > vitest.config.ts
 rejects "vitest.config.ts: lint config lives" just config-check; reset "$init"
