@@ -70,7 +70,9 @@
           {
             "minScore": 1
           }
-        ]
+        ],
+        "link-text": "error",
+        "landmark-one-main": "error"
       }
     },
     "upload": {

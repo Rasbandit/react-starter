@@ -9,6 +9,7 @@ default: check
 setup:
     bun install
     scripts/deps.sh
+    scripts/seeds.sh
     just skills
     @if [ -z "$(git rev-parse --show-prefix)" ]; then lefthook install; else echo "git hooks: add this app's lefthook.yml to 'extends' in the repo root's lefthook.yml, then run lefthook install there"; fi
 
@@ -21,8 +22,9 @@ deps:
 deps-check:
     scripts/deps.sh --check
 
-# Project configs still extend the template's strict bases.
+# Project configs still extend the template's strict bases, and the project files the template needs exist.
 config-check:
+    scripts/seeds.sh --check
     scripts/config-check.sh
 
 fmt:

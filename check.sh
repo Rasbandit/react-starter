@@ -157,6 +157,18 @@ grep -q 'coverage:' vite.config.ts && die "fixture: vite.config.ts still sets co
 rejects 'coverage.include must list "src/\*\*"' just config-check; reset "$init"
 sed -i 's|exclude: entries|exclude: [...entries, "src/**/*.ts"]|' vite.config.ts
 rejects "coverage.exclude lists exact files" just config-check; reset "$init"
+sed -i 's|    include: \["src/\*\*/\*.test.{ts,tsx}"\],||' vite.config.ts
+rejects "test.include must list only src/" just config-check; reset "$init"
+sed -i 's|input: \["index.html", "gallery.html"\]|input: ["index.html"]|' vite.config.ts
+rejects "must list gallery.html" just config-check; reset "$init"
+sed -i '/gallery.html/d' tests/pages.ts
+rejects "tests/pages.ts: add /gallery.html" just config-check; reset "$init"
+rm tests/pages.ts
+rejects "project files missing (run 'just setup'.*tests/pages.ts" just config-check
+scripts/seeds.sh >/dev/null
+git diff --exit-code -- tests/pages.ts || die "seeds.sh did not restore tests/pages.ts"
+echo "ok: a missing project file fails config-check and seeds.sh restores it"
+reset "$init"
 echo 'export default {};' > vitest.config.ts
 rejects "vitest.config.ts: lint config lives" just config-check; reset "$init"
 
@@ -216,6 +228,34 @@ uvx copier copy --quiet --defaults -d project_name=demo "$starter" "$upd"
 )
 echo "ok: after deleting every project-owned file, copier update leaves them deleted"
 
+echo "== 13c a project from the previous starter commit updates to this one and passes every gate"
+# The previous commit: where this branch left origin/main (HEAD~1 on main itself).
+prev=$(command git -C "$here" merge-base HEAD origin/main 2>/dev/null || true)
+[[ -n $prev && $prev != "$(command git -C "$here" rev-parse HEAD)" ]] || prev=$(command git -C "$here" rev-parse HEAD~1)
+old=$tmp/old
+uvx copier copy --quiet --defaults --vcs-ref="$prev" -d project_name=demo "$here" "$old" 2>/dev/null
+(
+  cd "$old" && git init -q -b main && git add -A && LEFTHOOK=0 git commit -qm "feat: init"
+  uvx copier update --quiet --defaults --vcs-ref=HEAD 2>/dev/null
+  just setup >/dev/null
+  git add -A && LEFTHOOK=0 git commit -qm "chore: update from the starter"
+  git update-ref refs/remotes/origin/main HEAD
+  just build >/dev/null 2>&1 || { just build; die "the updated project does not build"; }
+  echo "ok: after copier update and just setup the project builds (seeded files: $(git show --name-only --format= HEAD -- src/styles tests/pages.ts .size-limit.json docs/taste.md | tr '\n' ' '))"
+  # The CHANGELOG's upgrade steps for files the project owns (config-check names them).
+  if ! just config-check >"$log" 2>&1; then
+    grep -q "vite.config.ts" "$log" || { cat "$log"; die "config-check failed on the updated project for another reason"; }
+    cp "$out/vite.config.ts" vite.config.ts
+  fi
+  cp "$out/index.html" index.html
+  cp "$out/tsconfig.json" tsconfig.json
+  just debt >/dev/null 2>&1
+  git add -A && LEFTHOOK=0 git commit -qm "chore: upgrade steps"
+  git update-ref refs/remotes/origin/main HEAD
+  just check >"$log" 2>&1 || { cat "$log"; die "the updated project fails just check"; }
+)
+echo "ok: with the upgrade steps (vite.config.ts, index.html, tsconfig.json, just debt) every gate passes"
+
 echo "== 14 debt mode"
 just debt >/dev/null 2>&1
 git diff --exit-code oxlint-debt.json
@@ -266,6 +306,14 @@ add $'export function Promo() {\n  return <section className="promo">Sale</secti
 rejects "No one-off styling" just lint; reset "$init"
 add $'export function Swatch() {\n  return <span style={{ padding: 4 }}>x</span>;\n}' src/ui/Swatch.tsx
 rejects "No inline styles" just lint; reset "$init"
+add $'const hero = { style: { color: "hotpink" }, className: "hero" };\nexport function Promo() {\n  return <section {...hero}>Sale</section>;\n}' src/Promo.tsx
+rejects "jsx-props-no-spreading" just lint; reset "$init"
+for el in style script canvas; do
+  printf 'export function Raw() {\n  return <%s>{""}</%s>;\n}\n' "$el" "$el" > src/Raw.tsx
+  rejects "<$el> is forbidden" just lint; reset "$init"
+done
+add $'export function Raw() {\n  return <section dangerouslySetInnerHTML={{ __html: "<b>x</b>" }} />;\n}' src/Raw.tsx
+rejects "no-danger" just lint; reset "$init"
 
 echo "== 19 CSS lint: tokens only, reduced motion, no stylesheet suppressions"
 printf '[data-ui="bad"] {\n  color: #fff;\n}\n' > src/ui/bad.css
@@ -291,6 +339,12 @@ add $'export function Chip() {\n  return <span data-ui="chip">chip</span>;\n}' s
 rejects "Chip, with every variant, in the gallery" just ui-check; reset "$init"
 add 'export const brand = "#ff0066";' src/config.ts
 rejects "literal color" just ui-check; reset "$init"
+add 'export const brand = "hotpink";' src/config.ts
+rejects "CSS color name" just ui-check; reset "$init"
+mkdir -p styles && echo '[data-x] { margin: 7px; }' > styles/x.css
+rejects "styles/x.css: CSS lives in src/ui" just ui-check; reset "$init"
+add $'import sheet from "../styles/x.css?inline";\nexport const css = sheet;' src/promo.ts
+rejects "only src/ui imports stylesheets" just ui-check; reset "$init"
 
 echo "== 21 bundle size budget"
 just build >/dev/null 2>&1
@@ -316,6 +370,7 @@ sed -i 's|href="/gallery.html"|href="/missing.html"|' src/App.tsx
 browser_rejects "broken link: /missing.html"
 sed -i 's|^export function App() {|export function App() {\n  console.error("render failed");|' src/App.tsx
 browser_rejects "console error: render failed"
+
 
 echo "== 23 Lighthouse budgets"
 sed -i 's|<main id="root"></main>|<img src="/favicon.svg" alt="" />\n    <main id="root"></main>|' index.html
@@ -351,7 +406,12 @@ case "$*" in
   *"--jq .created_at"*) echo "$GH_CREATED" ;;
   *"--jq .default_branch"*) echo main ;;
   *"/rulesets --jq length"*) echo "$GH_RULESETS" ;;
-  *"/protection"*) [[ $GH_PROTECTED == 1 ]] ;;
+  *"/protection"*)
+    case $GH_PROTECTED in
+      1) echo '{}' ;;
+      0) echo "gh: Branch not protected (HTTP 404)" >&2; exit 1 ;;
+      *) echo "gh: Must have admin rights to Repository. (HTTP 403)" >&2; exit 1 ;;
+    esac ;;
   *) echo "stub gh: unexpected call: $*" >&2; exit 3 ;;
 esac
 GH
@@ -361,6 +421,7 @@ export GH_RULESETS=0 GH_PROTECTED=0
 GH_CREATED=2020-01-01T00:00:00Z PATH=$stub:$PATH rejects "not a new repo" scripts/require-checks.sh demo/app --dry-run
 GH_CREATED=$now GH_RULESETS=1 PATH=$stub:$PATH rejects "already has a ruleset" scripts/require-checks.sh demo/app --dry-run
 GH_CREATED=$now GH_PROTECTED=1 PATH=$stub:$PATH rejects "already has branch protection" scripts/require-checks.sh demo/app --dry-run
+GH_CREATED=$now GH_PROTECTED=403 PATH=$stub:$PATH rejects "cannot read branch protection" scripts/require-checks.sh demo/app --dry-run
 GH_CREATED=$now PATH=$stub:$PATH scripts/require-checks.sh demo/app --dry-run > "$log"
 jq -e '[.rules[0].parameters.required_status_checks[].context] == ["react / check", "react / commits", "react / secrets"]' "$log" >/dev/null \
   || { cat "$log"; die "require-checks would not require the CI jobs"; }

@@ -31,8 +31,12 @@ if [[ $(gh api "repos/$repo/rulesets" --jq length) != 0 ]]; then
   echo "require-checks: $repo already has a ruleset; not touching it" >&2
   exit 1
 fi
-if gh api "repos/$repo/branches/$branch/protection" >/dev/null 2>&1; then
+# 404 means no protection; any other failure (no rights, no network) stops here.
+if probe=$(gh api "repos/$repo/branches/$branch/protection" 2>&1); then
   echo "require-checks: $branch on $repo already has branch protection; not touching it" >&2
+  exit 1
+elif [[ $probe != *"HTTP 404"* ]]; then
+  echo "require-checks: cannot read branch protection on $repo: $probe" >&2
   exit 1
 fi
 # The jobs of react-ci.yml, as GitHub names them when ci.yml's job "$job" calls it.

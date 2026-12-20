@@ -118,6 +118,18 @@
           {
             "element": "textarea",
             "message": "Use a component from src/ui (docs/shared-modules.md); a missing one is added there (skill: add-component)."
+          },
+          {
+            "element": "style",
+            "message": "No <style>: CSS lives in src/ui component stylesheets, reading tokens."
+          },
+          {
+            "element": "script",
+            "message": "No <script> in JSX: code is a module."
+          },
+          {
+            "element": "canvas",
+            "message": "No <canvas> outside a src/ui component: wrap it there (skill: add-component)."
           }
         ]
       }
@@ -151,7 +163,16 @@
           }
         ]
       }
-    ]
+    ],
+    "react/jsx-props-no-spreading": [
+      "error",
+      {
+        "html": "enforce",
+        "custom": "ignore",
+        "explicitSpread": "enforce"
+      }
+    ],
+    "react/no-danger": "error"
   },
   "overrides": [
     {
@@ -163,7 +184,21 @@
     {
       "files": ["src/ui/**"],
       "rules": {
-        "react/forbid-elements": "off",
+        "react/forbid-elements": [
+          "error",
+          {
+            "forbid": [
+              {
+                "element": "style",
+                "message": "No <style>: CSS lives in src/ui component stylesheets, reading tokens."
+              },
+              {
+                "element": "script",
+                "message": "No <script> in JSX: code is a module."
+              }
+            ]
+          }
+        ],
         "react/forbid-dom-props": [
           "error",
           {
