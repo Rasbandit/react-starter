@@ -11,6 +11,8 @@ shellcheck "$here"/check.sh "$here"/template/scripts/*.sh "$here"/template/.clau
 actionlint "$here"/.github/workflows/*.yml
 jq -e . "$here"/.claude-plugin/marketplace.json "$here"/plugin/.claude-plugin/plugin.json >/dev/null
 die() { echo "FAIL: $*" >&2; exit 1; }
+# typos (the rust-starter's spell check, often at a monorepo's root) reads "styl" as a typo.
+grep -rnw 'styl' "$here"/template && die "template spells 'styl', which typos flags at a monorepo root"
 unpinned() { grep -HnE '^\s*(- )?uses:' "$@" | grep -vE 'uses: \./|@[0-9a-f]{40}( |$)'; }
 git() { command git -c commit.gpgsign=false "$@"; }
 render() { # render DEST [copier -d args]
@@ -49,6 +51,9 @@ echo "== clean project passes every gate"
 git update-ref refs/remotes/origin/main HEAD
 just check
 just secrets
+left=$(git status --porcelain)
+[[ -z $left ]] || die "just check left files git does not ignore: $left"
+echo "ok: just check leaves the tree clean (.lighthouseci/ and other outputs are git-ignored)"
 
 echo "== 1 format"
 add 'export const spaced   =  1' src/config.ts
@@ -158,7 +163,49 @@ rejects 'coverage.include must list "src/\*\*"' just config-check; reset "$init"
 sed -i 's|exclude: entries|exclude: [...entries, "src/**/*.ts"]|' vite.config.ts
 rejects "coverage.exclude lists exact files" just config-check; reset "$init"
 sed -i 's|    include: \["src/\*\*/\*.test.{ts,tsx}"\],||' vite.config.ts
-rejects "test.include must list only src/" just config-check; reset "$init"
+rejects "test.include must leave out tests/" just config-check; reset "$init"
+sed -i 's|include: \["src/\*\*/\*.test.{ts,tsx}"\]|include: ["**/*.test.{ts,tsx}"]|' vite.config.ts
+rejects "test.include must leave out tests/" just config-check; reset "$init"
+sed -i 's|include: \["src/\*\*/\*.test.{ts,tsx}"\]|include: ["src/**/*.test.{ts,tsx}", "mock/**/*.test.ts"]|' vite.config.ts
+just config-check >/dev/null || die "config-check rejected tests beside a mock server (mock/)"
+echo "ok: test.include may list folders other than tests/"
+reset "$init"
+jq '.scripts.test = "bun --bun vitest run"' package.json > x.json && mv x.json package.json
+rejects "jsdom does not load" just config-check; reset "$init"
+jq '.dependencies["react-router"] = "^7.0.0"' package.json > x.json && mv x.json package.json
+rejects 'appType must be "spa"' just config-check
+sed -i 's|appType: "mpa"|appType: "spa"|' vite.config.ts
+just config-check >/dev/null || die "config-check rejected a router app with appType spa"
+echo "ok: a client-side router needs appType spa"
+reset "$init"
+sed -i '/^.lighthouseci\/$/d' .gitignore
+rejects ".gitignore: .lighthouseci/" just config-check
+echo '# mine' >> .gitignore
+scripts/seeds.sh >/dev/null
+just config-check >/dev/null || die "seeds.sh did not restore the .gitignore line"
+grep -qx '# mine' .gitignore || die "seeds.sh dropped the project's own .gitignore line"
+echo "ok: just setup adds a missing template line to the project-owned .gitignore and keeps the project's lines"
+reset "$init"
+# Many editors leave no final newline; an appended line must not glue onto the project's last one
+# (secrets.jsoncoverage/ would stop ignoring secrets.json).
+sed -i '/^.lighthouseci\/$/d' .gitignore
+printf 'secrets.json' >> .gitignore
+scripts/seeds.sh >/dev/null
+{ grep -qx 'secrets.json' .gitignore && grep -qx '.lighthouseci/' .gitignore; } || { cat .gitignore; die "seeds.sh glued a template line onto the project's last .gitignore line"; }
+echo "ok: seeds.sh keeps the last .gitignore line whole when it has no newline"
+reset "$init"
+# oxlint, oxfmt and knip skip a tracked file that .gitignore matches, so a new file could hide there.
+echo 'src/hidden/' >> .gitignore
+mkdir -p src/hidden && add 'export const   hidden = 1;' src/hidden/x.ts && git add -f src/hidden/x.ts
+rejects "src/hidden/x.ts is tracked but .gitignore" just config-check
+reset "$init"
+# An adopted app has thousands of files; one environment variable holds at most 128 KiB on Linux.
+mkdir -p src/many && for i in $(seq 4000); do : > "src/many/a-file-with-a-long-enough-name-$i.json"; done
+commit "chore: many files" && git update-ref refs/remotes/origin/main HEAD
+just config-check >"$log" 2>&1 || { tail -5 "$log"; die "config-check fails on an app with 4000 files"; }
+git update-ref refs/remotes/origin/main "$init"
+echo "ok: config-check handles an app with 4000 files"
+reset "$init"
 sed -i 's|input: \["index.html", "gallery.html"\]|input: ["index.html"]|' vite.config.ts
 rejects "must list gallery.html" just config-check; reset "$init"
 sed -i '/gallery.html/d' tests/pages.ts
@@ -228,6 +275,27 @@ uvx copier copy --quiet --defaults -d project_name=demo "$starter" "$upd"
 )
 echo "ok: after deleting every project-owned file, copier update leaves them deleted"
 
+echo "== 13d adopting an existing app never deletes or overwrites its own files"
+adopt=$tmp/adopt
+mkdir -p "$adopt/src" && (
+  cd "$adopt" && git init -q -b main
+  echo '{"name": "legacy", "private": true, "scripts": {"dev": "vite"}}' > package.json
+  echo 'export function App() { return null; }' > src/App.tsx
+  echo '<!doctype html><title>legacy</title>' > index.html
+  echo 'export default {};' > vite.config.ts
+  echo '# legacy' > README.md
+  printf 'legacy-out/\n' > .gitignore
+  git add -A && git commit -qm "feat: legacy app"
+  # The README's adopt command, non-interactive (--overwrite answers copier's conflict prompts).
+  uvx copier copy --quiet --defaults --overwrite --vcs-ref=HEAD -d project_name=demo --exclude 'src/**' --exclude '!src/ui/**' "$here" . 2>/dev/null
+  git diff --exit-code || die "adopting changed the app's own files"
+  [[ -e src/ui/Button.tsx && -e justfile ]] || die "adopting did not add the template's files"
+  scripts/seeds.sh >/dev/null
+  git diff --exit-code -- package.json src index.html vite.config.ts README.md || die "seeds.sh changed the app's own files"
+  { grep -qx 'legacy-out/' .gitignore && grep -qx '.lighthouseci/' .gitignore; } || die "the adopted .gitignore lost a line or lacks the template's"
+)
+echo "ok: copier copy --overwrite into an existing app keeps package.json, src/, index.html, vite.config.ts, README.md and .gitignore; just setup adds the template's ignore lines"
+
 echo "== 13c a project from the previous starter commit updates to this one and passes every gate"
 # The previous commit: where this branch left origin/main (HEAD~1 on main itself).
 prev=$(command git -C "$here" merge-base HEAD origin/main 2>/dev/null || true)
@@ -259,21 +327,68 @@ echo "ok: with the upgrade steps (vite.config.ts, index.html, tsconfig.json, jus
 echo "== 14 debt mode"
 just debt >/dev/null 2>&1
 git diff --exit-code oxlint-debt.json
-add $'export function show(v: unknown): void {\n  console.log(v);\n}' src/legacy.ts
-add 'export const legacyName = 1;' src/legacy.ts
+git diff --exit-code debt.json || die "just debt wrote debt for a clean project"
+[[ -e .prettierignore ]] && die "just debt listed unformatted files in a clean project"
+# An existing app's files, already on origin/main: unformatted, failing lint, CSS and UI kit rules.
+legacy=$'export function show(v: unknown): void {\n  console.log(v);\n}\nexport const legacyName = 1;\nexport const   theme = { color: "#ff0066" };'
+add "$legacy" src/legacy.ts
+printf '[data-x] {\n  color: #fff;\n}\n' > src/legacy.css
+add 'import "./legacy.css";' src/main.tsx
+commit "feat: an existing app"
+git update-ref refs/remotes/origin/main HEAD
 rejects "no-console" just lint
+rejects "Format issues" just fmt-check
+rejects "color-no-hex" just lint-css
+rejects "legacy.css: CSS lives in src/ui" just ui-check
 just debt
 jq -e '.overrides[] | select(.rules["eslint/no-console"] == "off" and .files == ["src/legacy.ts"])' oxlint-debt.json >/dev/null \
   || { cat oxlint-debt.json; die "debt did not list no-console for src/legacy.ts"; }
+grep -qx src/legacy.ts .prettierignore || die "debt did not list src/legacy.ts as unformatted"
+jq -e '.stylelint["color-no-hex"] == ["src/legacy.css"] and .ui.stylesheets == ["src/legacy.css"] and .ui.imports == ["src/main.tsx"] and .ui.colors == ["src/legacy.ts"]' debt.json >/dev/null \
+  || { cat debt.json; die "debt did not list the CSS and UI kit debt"; }
 just lint
 just unused
 just config-check
 just fmt-check
-echo "ok: debt mode lists the failing rule for that file and the unused export, then the gates pass"
+just lint-css
+just ui-check
+echo "ok: debt mode lists what each file fails (lint, format, CSS, UI kit) and the unused export, then the gates pass"
+commit "chore: debt"
+debt=$(git rev-parse HEAD)
 add $'export function shout(v: unknown): void {\n  console.log(v);\n}' src/fresh.ts
 rejects "no-console" just lint
-echo "ok: a new file still gets the rule"
-reset "$init"
+add 'export const   spaced = 1;' src/fresh.ts
+rejects "Format issues" just fmt-check
+printf '[data-x] {\n  color: #fff;\n}\n' > src/fresh.css
+rejects "color-no-hex" just lint-css
+rejects "fresh.css: CSS lives in src/ui" just ui-check
+echo "ok: a new file still gets every rule"
+just debt >/dev/null 2>&1
+rejects "src/fresh.ts is not on origin/main" just config-check
+grep -q "src/fresh.css is not on origin/main" "$log" || { cat "$log"; die "config-check let debt.json list a new stylesheet"; }
+echo "ok: debt for a new file fails config-check, even when just debt wrote it"
+reset "$debt"
+jq '.stylelint["color-no-hex"] = ["src/**"]' debt.json > x.json && mv x.json debt.json
+rejects 'lists exact files, not "src/\*\*"' just config-check; reset "$debt"
+echo 'src/' >> .prettierignore
+rejects 'lists exact files, not "src/"' just config-check; reset "$debt"
+# A path with no slash matches that name in every folder (oxfmt, oxlint and stylelint alike).
+echo 'vite.config.ts' >> .prettierignore
+add 'export const   spaced = 1;' src/vite.config.ts
+rejects "vite.config.ts also covers src/vite.config.ts" just config-check; reset "$debt"
+echo "ok: a debt entry at the root may not cover a same-named file in a folder"
+# Page and UI kit debt match the exact path, so "/" (index.html) next to docs/index.html is fine.
+mkdir -p docs && add '<!doctype html>' docs/index.html && commit "chore: docs page"
+git update-ref refs/remotes/origin/main HEAD
+jq '.pages = {"/": {"fit": true}}' debt.json > x.json && mv x.json debt.json
+just config-check >"$log" 2>&1 || { tail -5 "$log"; die "config-check refused page debt for / because docs/index.html exists"; }
+git update-ref refs/remotes/origin/main "$debt~1"
+echo "ok: page debt for / is not refused because a folder holds another index.html"
+reset "$debt"
+git rm -q src/legacy.css && sed -i '/legacy.css/d' src/main.tsx
+rejects "ui.stylesheets lists src/legacy.css, which passes now" just ui-check
+echo "ok: a debt entry that passes now must be removed (the list only shrinks)"
+reset "$init"; git update-ref refs/remotes/origin/main HEAD
 
 echo "== 15 Stop hook lints only changed files, committed work included"
 hook() { echo '{}' | .claude/hooks/lint-changed.sh; }
@@ -341,6 +456,19 @@ add 'export const brand = "#ff0066";' src/config.ts
 rejects "literal color" just ui-check; reset "$init"
 add 'export const brand = "hotpink";' src/config.ts
 rejects "CSS color name" just ui-check; reset "$init"
+add 'export const theme = { backgroundColor: "red" };' src/config.ts
+rejects "CSS color name" just ui-check; reset "$init"
+add $'// A hash like (`#abc` gives `abc`), and /* "#fff" */ in a comment.\nexport const status = "red";\nexport const angle = "tan";' src/config.ts
+just ui-check || die "ui-check flagged a comment or a color word that is no color"
+echo "ok: comments and everyday words (\"red\" status) pass; a color name as a color value fails"
+reset "$init"
+add $'import { createElement } from "react";\nexport const box = createElement("div");' src/box.ts
+rejects "not createElement" just ui-check; reset "$init"
+add $'import { jsx } from "react/jsx-runtime";\nexport const box = jsx("div", {});' src/box.ts
+rejects "not createElement" just ui-check; reset "$init"
+add $'const Box = "div";\nexport function Promo() {\n  return <Box>Sale</Box>;\n}' src/Promo.tsx
+just lint >/dev/null || die "fixture: oxlint already catches a tag alias"
+rejects "alias of a banned tag" just ui-check; reset "$init"
 mkdir -p styles && echo '[data-x] { margin: 7px; }' > styles/x.css
 rejects "styles/x.css: CSS lives in src/ui" just ui-check; reset "$init"
 add $'import sheet from "../styles/x.css?inline";\nexport const css = sheet;' src/promo.ts
@@ -372,15 +500,59 @@ sed -i 's|^export function App() {|export function App() {\n  console.error("ren
 browser_rejects "console error: render failed"
 
 
+# axe reads a dialog's colors only once it has faded in (CI failed on the close button mid-fade).
+sed -i 's|--duration-fast: 150ms;|--duration-fast: 3000ms;|' src/styles/tokens.css
+just build >/dev/null 2>&1
+just browser >/dev/null || { just browser; die "axe checked a dialog before its fade-in finished"; }
+echo "ok: with a 3 s dialog fade, axe waits for it"
+reset "$init"
+
+echo "== 22b browser debt: a page origin/main has may list the checks it fails for now"
+sed -i 's|--color-muted-foreground: oklch(40% 0.02 265deg);|--color-muted-foreground: oklch(75% 0.02 265deg);|' src/styles/tokens.css
+echo '{"pages": {"/": {"axe": ["color-contrast"]}, "/gallery.html": {"axe": ["color-contrast"]}}}' > debt.json
+just config-check
+just build >/dev/null 2>&1
+just browser >/dev/null
+echo "ok: with color-contrast listed for its pages, the low-contrast tokens pass the browser checks"
+echo '{"pages": {"/": {"axe": ["color-contrast"]}}}' > debt.json
+rejects "color-contrast" just browser
+echo "ok: a page without the entry still fails"
+reset "$init"
+jq -n '{pages: {"/new.html": {fit: true}}}' > debt.json
+rejects "new.html is not on origin/main" just config-check; reset "$init"
+echo '{"pages": {"/": {"fit": false}}}' > debt.json
+rejects "use fit/links: true" just config-check; reset "$init"
+
 echo "== 23 Lighthouse budgets"
 sed -i 's|<main id="root"></main>|<img src="/favicon.svg" alt="" />\n    <main id="root"></main>|' index.html
 just build >/dev/null 2>&1
-rejects "unsized-images" node_modules/.bin/lhci autorun --config=.config/lighthouserc.json --collect.numberOfRuns=1; reset "$init"
+rejects "unsized-images" scripts/lighthouse.sh --collect.numberOfRuns=1
+echo '{"pages": {"/": {"lighthouse": ["unsized-images"]}}}' > debt.json
+scripts/lighthouse.sh --collect.numberOfRuns=1 >/dev/null 2>&1 || die "lighthouse failed with unsized-images listed as debt"
+echo "ok: an assertion listed as debt is off"
+echo '{"pages": {"/": {"lighthouse": ["unsized-image"]}}}' > debt.json
+rejects "names no budget" scripts/lighthouse.sh --collect.numberOfRuns=1
+reset "$init"
 
 echo "== 24 dependency audit"
 jq '.dependencies["lodash"] = "4.17.20"' package.json > x.json && mv x.json package.json
 bun install --silent
-rejects "lodash" just audit; reset "$init"; bun install --silent
+rejects "lodash" just audit
+ids=$({ bun audit --json 2>/dev/null || true; } | jq -c '[.[][] | select(.severity == "high" or .severity == "critical") | .url | split("/") | last] | unique')
+jq -n --argjson ids "$ids" '{audit: ($ids | map({key: ., value: {reason: "only in a test fixture", issue: "#0"}}) | from_entries)}' > debt.json
+just config-check >/dev/null
+just audit >/dev/null 2>&1 || { just audit; die "audit failed with every advisory listed as debt"; }
+echo "ok: advisories listed with a reason and an issue pass"
+jq '.audit[] |= {reason: "", issue: "#0"}' debt.json > x.json && mv x.json debt.json
+rejects "needs a \"reason\"" just audit
+rejects "needs a \"reason\"" just config-check
+git checkout -q package.json bun.lock && bun install --silent
+jq -n --argjson ids "$ids" '{audit: ($ids | map({key: ., value: {reason: "fixed", issue: "#0"}}) | from_entries)}' > debt.json
+rejects "no longer applies" just audit
+reset "$init"
+# bun audit exits 1 with no report when the registry is unreachable or the lockfile is missing.
+rejects "bun audit gave no report" env BUN_CONFIG_REGISTRY=http://127.0.0.1:9/ just audit
+echo "ok: audit fails when it cannot fetch the advisories"
 
 echo "== 25 UI edits wait for the brief"
 edit() { echo "{\"tool_input\": {\"file_path\": \"$out/$1\"}}" | .claude/hooks/require-brief.sh; }
@@ -436,13 +608,47 @@ render "$mono/web" -d repo_subdir=web
 (cd web && bun install --silent)
 [[ -e lefthook.yml || -e .git/hooks/pre-commit ]] && die "installing the app's packages touched the repo root's git hooks"
 echo "ok: bun install in web/ leaves the repo root's git hooks alone"
-printf 'extends:\n  - web/lefthook.yml\n' > lefthook.yml
+(cd web && just unused >/dev/null && just deps-check)
+echo "ok: the app leaves lefthook to the root (knip finds no unused lefthook before the root's hooks exist)"
+(
+  cd web
+  cp package.json bun.lock "$tmp"/
+  jq 'del(.trustedDependencies)' package.json > x.json && mv x.json package.json
+  rejects '"trustedDependencies": \[\]' just deps-check
+  jq '.devDependencies.lefthook = "^2.3.3"' package.json > x.json && mv x.json package.json
+  rejects "lefthook: the repo root's lefthook" just deps-check
+  just deps >/dev/null 2>&1
+  just deps-check
+  cp "$tmp"/package.json "$tmp"/bun.lock .
+  bun install --silent
+)
+echo "ok: deps-check keeps a subfolder app's trustedDependencies empty and lefthook out; just deps fixes both"
+# A Rust root's .editorconfig (indent 4) must not change how the app is formatted.
+printf 'root = true\n[*]\nindent_style = space\nindent_size = 4\nmax_line_length = 80\n' > .editorconfig
+printf 'extends:\n  - web/lefthook.yml\npre-commit:\n  jobs:\n    - name: gitleaks\n      run: gitleaks git --pre-commit --staged --redact --no-banner\n' > lefthook.yml
+[[ $(lefthook dump | grep -c 'name: gitleaks') == 1 ]] || { lefthook dump; die "a root gitleaks job and the app's both run"; }
+echo "ok: a root job named like the app's (gitleaks) runs once"
 git add -A
 git commit -qm "feat: init"
 lefthook install >/dev/null
 git update-ref refs/remotes/origin/main HEAD
 (cd web && just check >/dev/null)
-echo "ok: every gate passes inside web/"
+echo "ok: every gate passes inside web/, beside a root .editorconfig with indent 4"
+git clean -fdq -e node_modules -e coverage
+# lefthook takes the pushed files from @{push} (with no upstream it takes every file).
+git config remote.origin.url "$mono/.git" && git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+git config branch.main.remote origin && git config branch.main.merge refs/heads/main
+git update-ref refs/remotes/origin/main HEAD
+prepush() { echo "refs/heads/main $(git rev-parse HEAD) refs/heads/main $(git rev-parse HEAD~1)" | lefthook run pre-push origin x > "$log" 2>&1; }
+echo 'fn main() {}' > main.rs && git add -A && git commit -qm "feat: server only"
+prepush
+grep -q "no matching push files" "$log" || { cat "$log"; die "a server-only push ran the app's pre-push lint"; }
+git reset -q --hard HEAD~1
+add 'export const more = 1;' web/src/config.ts && git add -A && git commit -qm "feat: app change"
+prepush || true
+grep -q "no matching push files" "$log" && { cat "$log"; die "a push that changes the app skipped its pre-push lint"; }
+echo "ok: the app's pre-push lint runs when a push changes its files and skips a server-only push"
+git reset -q --hard HEAD~1
 add 'export const spaced   =  1' web/src/config.ts && git add -A
 rejects "Format issues" git commit -m "feat: bad format"
 git reset -q --hard

@@ -1,9 +1,11 @@
 // Template-owned. Rendered HTML and links, for every page in tests/pages.ts: the DOM React produced must pass
 // html-validate (recommended, document and a11y rules), and every same-site link must load (no 404) and every
-// #fragment must name an element on its page. Off-site links are not fetched.
+// #fragment must name an element on its page. Off-site links are not fetched. Debt (debt.json, tests/support/debt.ts):
+// rules a page lists under "html" are off for it; "links": true skips its link check.
 import { expect, type Page, test } from "@playwright/test";
 import { HtmlValidate } from "html-validate";
 import { PAGES } from "./pages";
+import { pageDebt } from "./support/debt";
 
 const validator = new HtmlValidate({
   extends: ["html-validate:recommended", "html-validate:document", "html-validate:a11y"],
@@ -29,8 +31,12 @@ async function rendered(page: Page, path: string): Promise<string> {
 }
 
 for (const { path } of PAGES) {
+  const debt = pageDebt(path);
+  const off = Object.fromEntries((debt.html ?? []).map((rule) => [rule, "off" as const]));
   test(`html ${path}`, async ({ page }) => {
-    const report = await validator.validateString(await rendered(page, path), path);
+    const report = await validator.validateString(await rendered(page, path), path, {
+      rules: off,
+    });
     const lines = report.results.flatMap((r) =>
       r.messages.map((m) => `${m.ruleId}: ${m.message} (line ${m.line})`),
     );
@@ -38,6 +44,7 @@ for (const { path } of PAGES) {
   });
 
   test(`links ${path}`, async ({ page, request }) => {
+    test.skip(debt.links === true, "links: debt.json");
     await rendered(page, path);
     const hrefs = await page
       .locator("a[href]")

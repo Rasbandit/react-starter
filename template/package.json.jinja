@@ -9,7 +9,13 @@
     "preview": "vite preview"
   },
   "dependencies": {% filter indent(2) | trim %}{% include 'template/.config/deps.json' %}{% endfilter %},
-  "devDependencies": {% filter indent(2) | trim %}{% include 'template/.config/dev-deps.json' %}{% endfilter %},
+{#- A subfolder app's git hooks come from the repo root's lefthook, so the app leaves it out. #}
+{%- set dev_raw %}{% include 'template/.config/dev-deps.json' %}{% endset %}
+  "devDependencies": {
+{%- for name, range in (dev_raw | from_json).items() if repo_subdir == '.' or name != 'lefthook' %}
+    "{{ name }}": "{{ range }}"{{ "," if not loop.last }}
+{%- endfor %}
+  },
   "engines": {
     "node": ">=22.12.0"
   },

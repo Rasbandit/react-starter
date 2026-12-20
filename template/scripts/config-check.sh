@@ -11,19 +11,32 @@
 # - vite.config.ts leaves src/** out of the coverage report (changed-line coverage reads it), lets
 #   Vitest run tests/ (the Playwright checks), leaves a page out of the build, or a vitest.config.*
 #   replaces it;
-# - a page the build makes is missing from tests/pages.ts (the browser checks would skip it).
+# - a page the build makes is missing from tests/pages.ts (the browser checks would skip it);
+# - package.json runs Vitest under `bun --bun` (jsdom does not load there), or the app has a
+#   client-side router and vite.config.ts keeps appType "mpa";
+# - a debt list (oxlint-debt.json, .prettierignore, debt.json) names a file `origin/main` does not
+#   have, a glob, or an entry it does not know: debt is for code that existed before, never new.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-files=$(git ls-files -co --exclude-standard)
-STRAY=$(grep -E '(^|/)(vitest\.config\.[cm]?[jt]s|\.eslintignore|\.oxlintignore|\.oxlintrc\.jsonc?|oxlint\.config\.[cm]?[jt]s|\.stylelintrc(\.[a-z]+)?|\.stylelintignore|stylelint\.config\.[cm]?[jt]s)$' <<<"$files" | grep -vxE '\.oxlintrc\.json|stylelint\.config\.mjs' || true)
-SUPPRESSED=$(grep -E '\.([cm]?[jt]sx?|css)$' <<<"$files" | while read -r f; do [[ -f $f ]] && echo "$f"; done \
-  | xargs -r grep -nE '(eslint|oxlint|stylelint)-disable|@ts-(ignore|nocheck|expect-error)' || true)
-export STRAY SUPPRESSED
+# The lists go through files, not the environment: one variable holds at most 128 KiB on Linux, and
+# an adopted app's file list is longer.
+lists=node_modules/.config-check
+mkdir -p "$lists"
+git ls-files -co --exclude-standard > "$lists/files"
+{ grep -E '(^|/)(vitest\.config\.[cm]?[jt]s|\.eslintignore|\.oxlintignore|\.oxlintrc\.jsonc?|oxlint\.config\.[cm]?[jt]s|\.stylelintrc(\.[a-z]+)?|\.stylelintignore|stylelint\.config\.[cm]?[jt]s)$' "$lists/files" | grep -vxE '\.oxlintrc\.json|stylelint\.config\.mjs' || true; } > "$lists/stray"
+{ grep -E '\.([cm]?[jt]sx?|css)$' "$lists/files" | while read -r f; do [[ -f $f ]] && echo "$f"; done \
+  | xargs -r grep -nE '(eslint|oxlint|stylelint)-disable|@ts-(ignore|nocheck|expect-error)' || true; } > "$lists/suppressed"
+# Files on origin/main (paths relative to this folder); debt may only name these. None: no debt.
+git ls-tree -r --name-only origin/main > "$lists/old" 2>/dev/null || : > "$lists/old"
+# Tracked files that .gitignore matches: oxlint, oxfmt and knip skip them, so they skip every gate.
+git ls-files -ci --exclude-standard > "$lists/hidden"
+export LISTS=$lists
 tsc -p tsconfig.json --showConfig > node_modules/.tsconfig.resolved.json
 oxlint -c .config/oxlint.base.json --print-config > node_modules/.oxlint.base.json
 oxlint --print-config > node_modules/.oxlint.resolved.json
 script=$(cat <<'JS'
   const read = (f) => Bun.file(f).json();
+  const list = async (name) => (await Bun.file(`${process.env.LISTS}/${name}`).text()).split("\n").filter(Boolean);
   const errors = [];
   const tsBase = (await read(".config/tsconfig.base.json")).compilerOptions;
   const tsHave = (await read("node_modules/.tsconfig.resolved.json")).compilerOptions;
@@ -62,7 +75,7 @@ script=$(cat <<'JS'
   if ((resolved.ignorePatterns ?? []).length) {
     errors.push(".oxlintrc.json: ignorePatterns hides files from lint; put generated files in .gitignore");
   }
-  for (const f of process.env.STRAY.split("\n").filter(Boolean)) {
+  for (const f of await list("stray")) {
     errors.push(`${f}: lint config lives in .oxlintrc.json and stylelint.config.mjs, test config in vite.config.ts; remove this file`);
   }
   // Changed-line coverage only sees files in the report, and Vitest lists an untested file only
@@ -73,10 +86,12 @@ script=$(cat <<'JS'
   if (!(coverage.include ?? []).includes("src/**")) {
     errors.push('vite.config.ts: test.coverage.include must list "src/**" (just coverage-changed reads that report)');
   }
-  // tests/ holds the Playwright checks; Vitest's default include would run them and fail.
+  // tests/ holds the Playwright checks; Vitest's default include would run them and fail. Tests
+  // elsewhere (beside a dev mock server, say) are fine.
   const testInclude = vite.test?.include ?? [];
-  if (!testInclude.length || testInclude.some((g) => !g.startsWith("src/"))) {
-    errors.push('vite.config.ts: test.include must list only src/ files (["src/**/*.test.{ts,tsx}"]); tests/ is for just browser');
+  const specs = ["tests/a11y.spec.ts", "tests/support/fit.ts", "tests/x.test.ts", "tests/x.test.tsx"];
+  if (!testInclude.length || testInclude.some((g) => specs.some((f) => new Bun.Glob(g).match(f)))) {
+    errors.push('vite.config.ts: test.include must leave out tests/ (["src/**/*.test.{ts,tsx}"]); tests/ is for just browser');
   }
   // Every page is built, so the browser checks (tests/pages.ts) find it: the gallery at least.
   const input = vite.build?.rolldownOptions?.input ?? vite.build?.rollupOptions?.input ?? [];
@@ -93,8 +108,38 @@ script=$(cat <<'JS'
   for (const f of coverage.exclude ?? []) {
     if (/[*?[{]/.test(f)) errors.push(`vite.config.ts: test.coverage.exclude lists exact files (entry points), not ${f}`);
   }
-  for (const l of process.env.SUPPRESSED.split("\n").filter(Boolean)) {
+  for (const l of await list("suppressed")) {
     errors.push(`suppression comment (fix the code, or run 'just debt' for an existing app): ${l}`);
+  }
+  const pkg = await read("package.json");
+  for (const [name, cmd] of Object.entries(pkg.scripts ?? {})) {
+    if (/\bbun\s+--bun\b/.test(cmd) && /\bvitest\b|\btest\b/.test(cmd)) {
+      errors.push(`package.json: scripts.${name} runs Vitest under \`bun --bun\`, where jsdom does not load; drop --bun`);
+    }
+  }
+  const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+  const router = ["react-router", "react-router-dom", "@tanstack/react-router", "wouter"].find((d) => d in deps);
+  if (router && (vite.appType ?? "spa") === "mpa") {
+    errors.push(`vite.config.ts: ${router} routes on the client, so appType must be "spa" (an unknown path serves index.html)`);
+  }
+
+  // Debt lists: exact files that origin/main already has, so a new file always gets every rule.
+  const old = new Set(await list("old"));
+  const glob = (f) => typeof f !== "string" || /[*?[{!]/.test(f) || f.endsWith("/");
+  // oxfmt (.prettierignore), oxlint and stylelint match a path with no slash in every folder
+  // (byName); ui-check and the browser checks match the exact path.
+  const all = await list("files");
+  const oldFile = (where, f, byName = true) => {
+    if (glob(f)) errors.push(`${where}: lists exact files, not ${JSON.stringify(f)}`);
+    else if (!old.has(f)) errors.push(`${where}: ${f} is not on origin/main; debt is only for files that existed before (fix new code)`);
+    else if (byName && !f.includes("/")) {
+      for (const other of all.filter((p) => p !== f && p.endsWith(`/${f}`))) {
+        errors.push(`${where}: ${f} also covers ${other}; rename one of them or pay off this debt`);
+      }
+    }
+  };
+  for (const f of await list("hidden")) {
+    errors.push(`${f} is tracked but .gitignore matches it, so lint, format and knip skip it; untrack it or narrow .gitignore`);
   }
   const debt = await read("oxlint-debt.json");
   if (JSON.stringify(Object.keys(debt)) !== '["overrides"]') errors.push("oxlint-debt.json: only \"overrides\" allowed");
@@ -103,7 +148,41 @@ script=$(cat <<'JS'
     const levels = Object.values(o.rules ?? {});
     if (!files.length || files.some((f) => /[*?[{]/.test(f)) || levels.some((v) => level(v) !== "off")) {
       errors.push(`oxlint-debt.json: each override lists exact files and turns rules "off": ${JSON.stringify(o)}`);
+    } else for (const f of files) oldFile("oxlint-debt.json", f);
+  }
+  const ignore = Bun.file(".prettierignore");
+  if (await ignore.exists()) {
+    for (const l of (await ignore.text()).split("\n").map((x) => x.trim())) {
+      if (l && !l.startsWith("#")) oldFile(".prettierignore (format debt)", l);
     }
+  }
+  const extra = Bun.file("debt.json");
+  const more = (await extra.exists()) ? await extra.json() : {};
+  const known = { stylelint: 1, ui: 1, pages: 1, audit: 1 };
+  for (const k of Object.keys(more)) if (!known[k]) errors.push(`debt.json: unknown key ${k} (stylelint, ui, pages, audit)`);
+  const lists = (where, obj, keys, byName = true) => {
+    for (const [k, files] of Object.entries(obj ?? {})) {
+      if (keys && !keys.includes(k)) errors.push(`debt.json: ${where}.${k} is not one of ${keys.join(", ")}`);
+      else if (!Array.isArray(files) || !files.length) errors.push(`debt.json: ${where}.${k} must be a non-empty list of files`);
+      else for (const f of files) oldFile(`debt.json ${where}.${k}`, f, byName);
+    }
+  };
+  lists("stylelint", more.stylelint);
+  lists("ui", more.ui, ["stylesheets", "imports", "colors", "elements"], false);
+  // A page with browser debt: its HTML file must be on origin/main too ("/" is index.html).
+  const pageKeys = { fit: "boolean", links: "boolean", axe: "list", html: "list", lighthouse: "list" };
+  for (const [path, d] of Object.entries(more.pages ?? {})) {
+    if (!listed.has(path)) errors.push(`debt.json: pages.${path} is not in tests/pages.ts`);
+    const html = `${path.slice(1)}${path.endsWith("/") ? "index.html" : ""}`;
+    oldFile(`debt.json pages.${path}`, html, false);
+    for (const [k, v] of Object.entries(d)) {
+      const ok = pageKeys[k] === "boolean" ? v === true : pageKeys[k] === "list" && Array.isArray(v) && v.length && v.every((x) => typeof x === "string" && x);
+      if (!ok) errors.push(`debt.json: pages.${path}.${k}: use fit/links: true, or axe/html/lighthouse: [rule ids]`);
+    }
+  }
+  for (const [id, a] of Object.entries(more.audit ?? {})) {
+    if (!/^GHSA(-[0-9a-z]{4}){3}$/.test(id)) errors.push(`debt.json: audit.${id} is not a GHSA id`);
+    if (!a?.reason?.trim() || !a?.issue?.trim()) errors.push(`debt.json: audit.${id} needs a "reason" and the "issue" that tracks the fix`);
   }
   for (const e of errors) console.error(`config-check: ${e}`);
   process.exit(errors.length ? 1 : 0);

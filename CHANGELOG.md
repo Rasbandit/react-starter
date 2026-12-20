@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Debt and ignore loopholes closed: `just config-check` refuses a root lint, format or CSS debt entry with no slash when a same-named file sits in a folder (oxfmt, oxlint and stylelint match it there too; page and UI kit debt match the exact path) and a tracked file that `.gitignore` matches (lint, format and knip skip it); it no longer fails on apps with thousands of files. `just audit` fails when `bun audit` returns no report (registry unreachable) instead of passing. `just setup` no longer glues a template line onto a `.gitignore` that lacks a final newline.
+
+- The accessibility check waits for a dialog to finish fading in before axe reads its colors (CI failed on the dialog close button mid-fade).
+- Debt mode for every gate, so an adopted app passes `just check` and `react-ci.yml`: `just debt` also writes format debt (`.prettierignore`) and CSS and UI kit debt (`debt.json` `"stylelint"`, `"ui"`); browser and Lighthouse debt per page (`debt.json` `"pages"`) and a reasoned `bun audit` list (`debt.json` `"audit"`, `scripts/audit.sh`) are written by hand. `just config-check` takes only exact files `origin/main` already has, so new files get every rule; ui-check and audit fail on entries that no longer apply.
+- `.gitignore` is project-owned; the template's lines live in `.config/gitignore` and `just setup` adds the missing ones (adopting no longer overwrites the app's `.gitignore`). `.lighthouseci/` is ignored. Upgrade: `uvx copier update`, then `just setup`.
+- ui-check skips comments, flags everyday color words (`"red"`, `"tan"`) only as a color property's value, and bans `createElement`, the JSX runtime and capitalized aliases of banned tags outside `src/ui` (issue 3). It drops `.styl`, which typos flags.
+- `just config-check`: `test.include` may list folders other than `tests/`; refuses `bun --bun` for Vitest and `appType: "mpa"` with a client-side router.
+- `.oxfmtrc.json` pins indent, tabs and line endings (a monorepo root's `.editorconfig` changed them).
+- Subfolder apps: no `lefthook` in `package.json` and `"trustedDependencies": []` (`just deps` and `just deps-check`); pre-push lint runs only when the push touches the app; `gitleaks` and `commit-msg` merge with root jobs of the same name.
 - First template: Vite 8, React 19, TypeScript 7 strict, oxlint (type-aware, warnings as errors), oxfmt, Vitest with changed-line coverage, knip, jscpd, gitleaks, lefthook, debt mode, Claude Code rules, hooks and skills, reusable CI, monorepo subfolder support.
 - `copier update` no longer recreates project-owned files a project deleted (`src/App.tsx`, `index.html`, ...).
 - `just config-check` fails when `tsconfig.json` turns off a check `strict` implies (`strictNullChecks`, `noImplicitAny`, ...).

@@ -1,6 +1,7 @@
 node_modules/
 dist/
 coverage/
+.lighthouseci/
 .claude/settings.local.json
 lefthook-local.yml
 # Vite's local env files hold machine secrets; .env and .env.production are committed and public.

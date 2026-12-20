@@ -1,31 +1,49 @@
 // Template-owned. Accessibility: axe on every page in tests/pages.ts, at WCAG 2.2 AAA (contrast 7:1 for body text),
-// with each page's dialogs and popups opened too; and no console errors or uncaught exceptions while it loads.
+// with each page's dialogs and popups opened too; and no console errors or uncaught exceptions while it loads. Rules a
+// page lists under "axe" in debt.json (tests/support/debt.ts) are off for that page.
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { PAGES } from "./pages";
+import { pageDebt } from "./support/debt";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag2aaa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 
-async function violations(page: Page): Promise<string[]> {
-  const { violations: found } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+async function violations(page: Page, off: readonly string[]): Promise<string[]> {
+  const { violations: found } = await new AxeBuilder({ page })
+    .withTags(TAGS)
+    .disableRules([...off])
+    .analyze();
   return found.map(
     (v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join(", ")})`,
   );
 }
 
+/** Waits for the page's finite animations and transitions (a dialog fading in): axe reads colors mid-fade otherwise. */
+async function animationsDone(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const running = document
+      .getAnimations()
+      .filter((a) => a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY);
+    await Promise.allSettled(running.map((a) => a.finished));
+  });
+}
+
 /** Opens each dialog in turn (one at a time), runs axe on it, and closes it. */
-async function openEach(page: Page, i = 0): Promise<string[]> {
+async function openEach(page: Page, off: readonly string[], i = 0): Promise<string[]> {
   const openers = page.locator('[data-slot="dialog-trigger"]');
   if (i >= (await openers.count())) {
     return [];
   }
   await openers.nth(i).click();
-  const found = await violations(page);
+  await animationsDone(page);
+  const found = await violations(page, off);
   await page.keyboard.press("Escape");
-  return [...found.map((v) => `dialog ${i}: ${v}`), ...(await openEach(page, i + 1))];
+  await animationsDone(page);
+  return [...found.map((v) => `dialog ${i}: ${v}`), ...(await openEach(page, off, i + 1))];
 }
 
 for (const { path } of PAGES) {
+  const off = pageDebt(path).axe ?? [];
   test(`a11y ${path}`, async ({ page }) => {
     const errors: string[] = [];
     page.on("console", (m) => {
@@ -38,8 +56,8 @@ for (const { path } of PAGES) {
     });
     await page.goto(path);
     await page.waitForLoadState("networkidle");
-    expect(await violations(page), "axe (closed)").toEqual([]);
-    expect(await openEach(page), "axe (dialogs open)").toEqual([]);
+    expect(await violations(page, off), "axe (closed)").toEqual([]);
+    expect(await openEach(page, off), "axe (dialogs open)").toEqual([]);
     expect(errors, "console").toEqual([]);
   });
 }

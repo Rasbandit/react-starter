@@ -17,6 +17,7 @@ _exclude:
   - "{% if _copier_operation == 'update' %}tsconfig.json{% endif %}"
   - "{% if _copier_operation == 'update' %}.oxlintrc.json{% endif %}"
   - "{% if _copier_operation == 'update' %}oxlint-debt.json{% endif %}"
+  - "{% if _copier_operation == 'update' %}debt.json{% endif %}"
   - "{% if _copier_operation == 'update' %}.knip-suppressions.json{% endif %}"
   - "{% if _copier_operation == 'update' %}knip.config.ts{% endif %}"
   - "{% if _copier_operation == 'update' %}vite.config.ts{% endif %}"
@@ -31,12 +32,14 @@ _exclude:
   - "{% if _copier_operation == 'update' %}src/**{% endif %}"
   - "{% if _copier_operation == 'update' %}!src/ui/**{% endif %}"
   - "{% if _copier_operation == 'update' %}public/**{% endif %}"
+  - "{% if _copier_operation == 'update' %}.gitignore{% endif %}"
 _skip_if_exists:
   - package.json
   - bun.lock
   - tsconfig.json
   - .oxlintrc.json
   - oxlint-debt.json
+  - debt.json
   - .knip-suppressions.json
   - knip.config.ts
   - vite.config.ts
@@ -51,6 +54,7 @@ _skip_if_exists:
   - src/**
   - "!src/ui/**"
   - public/**
+  - .gitignore
 
 project_name:
   type: str

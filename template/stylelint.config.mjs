@@ -1,6 +1,8 @@
 // Template-owned CSS lint (`just lint-css`). CSS lives only in src/ui/ (components) and src/styles/tokens.css (the
 // design values); `just ui-check` fails on CSS anywhere else. Components read tokens: a literal color, size, space,
 // radius, shadow, font or layer outside tokens.css fails here.
+import debt from "./debt.json" with { type: "json" };
+
 const TOKENS = "src/styles/tokens.css";
 const BASE = "src/ui/base.css";
 
@@ -25,6 +27,15 @@ const TOKEN_PROPERTIES = [
   "/^outline(-width|-offset)?$/",
   "/^transition(-duration)?$/",
 ];
+
+/**
+ * Debt mode (`just debt`): each rule a stylesheet that `origin/main` already has fails today, turned off for that file
+ * only. The project-owned debt.json maps a rule to its files ({"stylelint": {"color-no-hex": ["src/index.css"]}});
+ * `just config-check` keeps those exact, existing paths.
+ */
+/** @type {{ stylelint?: Record<string, string[]> }} */
+const DEBT_FILE = debt;
+const DEBT = DEBT_FILE.stylelint ?? {};
 
 /** @type {import("stylelint").Config} */
 export default {
@@ -104,5 +115,6 @@ export default {
         "projectwallace/max-average-declarations-per-rule": null,
       },
     },
+    ...Object.entries(DEBT).map(([rule, files]) => ({ files, rules: { [rule]: null } })),
   ],
 };
