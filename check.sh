@@ -504,6 +504,9 @@ sed -i 's|href="/gallery.html"|href="/missing.html"|' src/App.tsx
 browser_rejects "broken link: /missing.html"
 sed -i 's|^export function App() {|export function App() {\n  console.error("render failed");|' src/App.tsx
 browser_rejects "console error: render failed"
+# Suggestions show only while their list is open, so axe must open each list to see faint ones.
+sed -i 's|^\[data-ui="option"\] {$|&\n  color: var(--color-border);|' src/ui/options.css
+browser_rejects "popup [0-9]*: color-contrast"
 
 
 # axe reads a dialog's colors only once it has faded in (CI failed on the close button mid-fade).
