@@ -1,8 +1,11 @@
 # {{ project_name }}
 
-Built from [react-starter](https://github.com/{{ starter_repo }}): Vite, React, strict TypeScript and gates.
+Built from [react-starter](https://github.com/{{ starter_repo }}): Vite, React, strict TypeScript, a UI kit on ui-sdk (`src/ui/`, design values in `src/styles/tokens.css`) and gates.
 
-Setup: `just setup` (installs packages and the template's tools{% if repo_subdir == '.' %}, and the git hooks{% endif %}). Develop: `bun run dev`. Before calling work done: `just check`.
+Setup: `just setup` (installs packages, the template's tools and the ui-sdk skill{% if repo_subdir == '.' %}, and the git hooks{% endif %}). Develop: `bun run dev` (the gallery of every component: `/gallery.html`). Before calling work done: `just check` (needs Google Chrome for the browser checks and Lighthouse).
+{%- if repo_subdir == '.' %}
+New GitHub repo: after the first CI run, `scripts/require-checks.sh OWNER/REPO` makes its checks required (never run it on an existing repo; it refuses one).
+{%- endif %}
 Update from the starter: `uvx copier update`, then `just setup && just check`.
 {%- if repo_subdir != '.' %}
 

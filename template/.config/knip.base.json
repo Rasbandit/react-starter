@@ -1,3 +1,4 @@
 {
-  "ignoreDependencies": ["jscpd", "oxlint", "oxlint-tsgolint"]
+  "ignoreDependencies": ["jscpd", "oxlint", "oxlint-tsgolint", "@lhci/cli"],
+  "playwright": { "config": [".config/playwright.config.ts"] }
 }

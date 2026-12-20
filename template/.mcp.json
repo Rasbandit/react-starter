@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "chrome-devtools": {
+      "command": "bunx",
+      "args": ["chrome-devtools-mcp@1.17.0", "--no-usage-statistics", "--no-performance-crux"]
+    }
+  }
+}

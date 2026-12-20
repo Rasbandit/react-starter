@@ -1,0 +1,89 @@
+/* Button, and every ui-sdk trigger that wears its data attributes (data-ui="button", data-variant, data-size). */
+[data-ui="button"] {
+  display: inline-flex;
+  gap: var(--space-sm);
+  align-items: center;
+  justify-content: center;
+  min-height: var(--size-control-md);
+  padding: var(--space-none) var(--space-lg);
+  border: var(--size-border) solid transparent;
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-ui="button"] {
+    transition-duration: var(--duration-fast);
+    transition-property: background-color, border-color;
+    transition-timing-function: var(--ease-standard);
+  }
+}
+
+[data-ui="button"][data-size="sm"] {
+  min-height: var(--size-control-sm);
+  padding: var(--space-none) var(--space-md);
+  font-size: var(--font-size-sm);
+}
+
+[data-ui="button"][data-size="lg"] {
+  min-height: var(--size-control-lg);
+  padding: var(--space-none) var(--space-xl);
+  font-size: var(--font-size-lg);
+}
+
+[data-ui="button"][data-variant="primary"] {
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+}
+
+[data-ui="button"][data-variant="primary"]:hover,
+[data-ui="button"][data-variant="primary"]:focus {
+  background: var(--color-primary-hover);
+}
+
+[data-ui="button"][data-variant="secondary"] {
+  background: var(--color-secondary);
+  color: var(--color-secondary-foreground);
+}
+
+[data-ui="button"][data-variant="secondary"]:hover,
+[data-ui="button"][data-variant="secondary"]:focus {
+  background: var(--color-secondary-hover);
+}
+
+[data-ui="button"][data-variant="outline"] {
+  border-color: var(--color-input);
+  background: var(--color-background);
+  color: var(--color-foreground);
+}
+
+[data-ui="button"][data-variant="ghost"] {
+  background: transparent;
+  color: var(--color-foreground);
+}
+
+[data-ui="button"][data-variant="outline"]:hover,
+[data-ui="button"][data-variant="outline"]:focus,
+[data-ui="button"][data-variant="ghost"]:hover,
+[data-ui="button"][data-variant="ghost"]:focus {
+  background: var(--color-secondary);
+}
+
+[data-ui="button"][data-variant="danger"] {
+  background: var(--color-danger);
+  color: var(--color-danger-foreground);
+}
+
+[data-ui="button"][data-variant="danger"]:hover,
+[data-ui="button"][data-variant="danger"]:focus {
+  background: var(--color-danger-hover);
+}
+
+[data-ui="button"][data-disabled],
+[data-ui="button"][data-pending] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

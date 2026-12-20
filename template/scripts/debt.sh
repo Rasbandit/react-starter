@@ -37,4 +37,5 @@ JS
 REPORT=$report bun -e "$script"
 oxfmt oxlint-debt.json
 knip --treat-config-hints-as-errors --include-entry-exports --suppress-all
+[[ ! -e .knip-suppressions.json ]] || oxfmt .knip-suppressions.json
 echo "debt: $(jq '.overrides | length' oxlint-debt.json) lint rules listed in oxlint-debt.json" >&2

@@ -1,0 +1,18 @@
+[data-ui="badge"] {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-2xs) var(--space-sm);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+[data-ui="badge"][data-variant="neutral"] {
+  border: var(--size-border) solid var(--color-border);
+  color: var(--color-foreground);
+}
+
+[data-ui="badge"][data-variant="tint"] {
+  background: var(--color-tint);
+  color: var(--color-tint-foreground);
+}

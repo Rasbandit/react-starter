@@ -7,3 +7,4 @@ lefthook-local.yml
 .env.local
 .env.*.local
 *.tsbuildinfo
+.claude/skills/ui-sdk/

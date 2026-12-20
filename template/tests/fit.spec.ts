@@ -1,0 +1,17 @@
+// Template-owned. Section fit (skill: section-fit): every page in tests/pages.ts at every screen size. Each box (a
+// Section with height "screen" marks its content data-fit) must fit the screen once in view, clear of `avoid`, and the
+// page must not scroll sideways.
+import { expect, test } from "@playwright/test";
+import { PAGES } from "./pages";
+import { checkPage, device, SIZES } from "./support/fit";
+
+for (const size of SIZES) {
+  test.describe(`fit ${size[0]}x${size[1]}`, () => {
+    test.use(device(size));
+    for (const check of PAGES) {
+      test(check.path, async ({ page }) => {
+        expect(await checkPage(page, check), "section fit").toEqual([]);
+      });
+    }
+  });
+}

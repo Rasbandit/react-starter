@@ -152,11 +152,23 @@ add $'// @ts-expect-error: wrong type\nexport const n: number = "x";' src/config
 rejects "suppression comment" just config-check; reset "$init"
 # Without coverage.include an untested file is missing from the report, so changed-line coverage
 # passes it (an adopted app's vite.config.ts usually has no include).
-sed -i 's|coverage: { include: \["src/\*\*"\], exclude: \["src/main.tsx"\] },||' vite.config.ts
+sed -i 's|coverage: { include: \["src/\*\*"\], exclude: entries },||' vite.config.ts
 grep -q 'coverage:' vite.config.ts && die "fixture: vite.config.ts still sets coverage"
 rejects 'coverage.include must list "src/\*\*"' just config-check; reset "$init"
-sed -i 's|exclude: \["src/main.tsx"\]|exclude: ["src/main.tsx", "src/**/*.ts"]|' vite.config.ts
+sed -i 's|exclude: entries|exclude: [...entries, "src/**/*.ts"]|' vite.config.ts
 rejects "coverage.exclude lists exact files" just config-check; reset "$init"
+sed -i 's|    include: \["src/\*\*/\*.test.{ts,tsx}"\],||' vite.config.ts
+rejects "test.include must list only src/" just config-check; reset "$init"
+sed -i 's|input: \["index.html", "gallery.html"\]|input: ["index.html"]|' vite.config.ts
+rejects "must list gallery.html" just config-check; reset "$init"
+sed -i '/gallery.html/d' tests/pages.ts
+rejects "tests/pages.ts: add /gallery.html" just config-check; reset "$init"
+rm tests/pages.ts
+rejects "project files missing (run 'just setup'.*tests/pages.ts" just config-check
+scripts/seeds.sh >/dev/null
+git diff --exit-code -- tests/pages.ts || die "seeds.sh did not restore tests/pages.ts"
+echo "ok: a missing project file fails config-check and seeds.sh restores it"
+reset "$init"
 echo 'export default {};' > vitest.config.ts
 rejects "vitest.config.ts: lint config lives" just config-check; reset "$init"
 
@@ -168,6 +180,9 @@ just deps-check
 jq -e '.devDependencies.knip' package.json >/dev/null || die "just deps did not add knip back"
 echo "ok: just deps adds the missing tool back"
 reset "$init"; bun install --silent
+jq 'del(.dependencies["@ui-sdk/react"])' package.json > x.json && mv x.json package.json
+rejects "@ui-sdk/react@" just deps-check
+reset "$init"
 
 echo "== 13 template-owned and project-owned files"
 add '// mine' src/App.tsx
@@ -175,12 +190,15 @@ add '# mine' docs/shared-modules.md
 add '# mine' project.just
 jq '.rules["eslint/no-plusplus"] = "error"' .oxlintrc.json > x.json && mv x.json .oxlintrc.json
 echo 'local edit' >> AGENTS.md
+add '// local' src/ui/Button.tsx
 add '# local' justfile
 commit "chore: local edits"
 mine=$(git rev-parse HEAD)
 uvx copier recopy --quiet --defaults --overwrite --vcs-ref=HEAD
-git diff --exit-code "$mine" -- src docs project.just .oxlintrc.json package.json tsconfig.json
-if grep -q 'local edit' AGENTS.md || grep -q '# local' justfile; then die "copier kept a local edit to a template-owned file"; fi
+git diff --exit-code "$mine" -- src ":(exclude)src/ui" docs project.just .oxlintrc.json package.json tsconfig.json
+if grep -q 'local edit' AGENTS.md || grep -q '# local' justfile || grep -q '// local' src/ui/Button.tsx; then
+  die "copier kept a local edit to a template-owned file"
+fi
 echo "ok: copier recopy keeps project-owned files and resets template-owned ones"
 reset "$init"
 
@@ -191,20 +209,52 @@ git -C "$here" ls-files -co --exclude-standard | while read -r f; do
   [[ -e $here/$f ]] && install -D "$here/$f" "$starter/$f"
 done
 (cd "$starter" && git init -q && git add -A && git commit -qm "feat: starter")
-owned=$(sed -n '/^_skip_if_exists:/,/^$/s/^  - //p' "$here"/copier.yml)
+owned=$(sed -n '/^_skip_if_exists:/,/^$/s/^  - //p' "$here"/copier.yml | tr -d '"')
 excluded=$(sed -n "/^_exclude:/,/^_/s/^  - .*'update' %}\(.*\){% endif %}\"\$/\1/p" "$here"/copier.yml)
 [[ $owned == "$excluded" ]] || die "copier.yml: _exclude on update must list exactly the _skip_if_exists paths"
 upd=$tmp/upd
 uvx copier copy --quiet --defaults -d project_name=demo "$starter" "$upd"
 (
   cd "$upd" && git init -q -b main && git add -A && git commit -qm "feat: init"
-  while read -r p; do git rm -rqf --ignore-unmatch -- "$p"; done <<<"$owned"
+  # A "!" pattern takes template-owned files back out (src/ui): those stay.
+  paths=()
+  while read -r p; do if [[ $p == '!'* ]]; then paths+=(":(exclude)${p#!}"); else paths+=("$p"); fi; done <<<"$owned"
+  git rm -rqf --ignore-unmatch -- "${paths[@]}"
+  [[ -e src/ui/Button.tsx ]] || die "fixture: deleting project-owned files removed the template-owned UI kit"
   git commit -qm "chore: drop project-owned files"
   uvx copier update --quiet --defaults 2>/dev/null
   back=$(git status --porcelain)
   [[ -z $back ]] || die "copier update recreated deleted project-owned files: $back"
 )
 echo "ok: after deleting every project-owned file, copier update leaves them deleted"
+
+echo "== 13c a project from the previous starter commit updates to this one and passes every gate"
+# The previous commit: where this branch left origin/main (HEAD~1 on main itself).
+prev=$(command git -C "$here" merge-base HEAD origin/main 2>/dev/null || true)
+[[ -n $prev && $prev != "$(command git -C "$here" rev-parse HEAD)" ]] || prev=$(command git -C "$here" rev-parse HEAD~1)
+old=$tmp/old
+uvx copier copy --quiet --defaults --vcs-ref="$prev" -d project_name=demo "$here" "$old" 2>/dev/null
+(
+  cd "$old" && git init -q -b main && git add -A && LEFTHOOK=0 git commit -qm "feat: init"
+  uvx copier update --quiet --defaults --vcs-ref=HEAD 2>/dev/null
+  just setup >/dev/null
+  git add -A && LEFTHOOK=0 git commit -qm "chore: update from the starter"
+  git update-ref refs/remotes/origin/main HEAD
+  just build >/dev/null 2>&1 || { just build; die "the updated project does not build"; }
+  echo "ok: after copier update and just setup the project builds (seeded files: $(git show --name-only --format= HEAD -- src/styles tests/pages.ts .size-limit.json docs/taste.md public/favicon.svg | tr '\n' ' '))"
+  # The CHANGELOG's upgrade steps for files the project owns (config-check names them).
+  if ! just config-check >"$log" 2>&1; then
+    grep -q "vite.config.ts" "$log" || { cat "$log"; die "config-check failed on the updated project for another reason"; }
+    cp "$out/vite.config.ts" vite.config.ts
+  fi
+  cp "$out/index.html" index.html
+  cp "$out/tsconfig.json" tsconfig.json
+  just debt >/dev/null 2>&1
+  git add -A && LEFTHOOK=0 git commit -qm "chore: upgrade steps"
+  git update-ref refs/remotes/origin/main HEAD
+  just check >"$log" 2>&1 || { cat "$log"; die "the updated project fails just check"; }
+)
+echo "ok: with the upgrade steps (vite.config.ts, index.html, tsconfig.json, just debt) every gate passes"
 
 echo "== 14 debt mode"
 just debt >/dev/null 2>&1
@@ -248,6 +298,134 @@ echo "{\"tool_input\": {\"file_path\": \"$out/src/config.ts\"}}" | .claude/hooks
 just fmt-check >/dev/null || die "the format hook left the file unformatted"
 echo "ok: the format hook formatted src/config.ts"
 reset "$init"
+
+echo "== 18 one-off UI: raw elements, className and style are lint errors outside src/ui"
+add $'export function Promo() {\n  return <div>Sale</div>;\n}' src/Promo.tsx
+rejects "forbid-elements" just lint; reset "$init"
+add $'export function Promo() {\n  return <section className="promo">Sale</section>;\n}' src/Promo.tsx
+rejects "No one-off styling" just lint; reset "$init"
+add $'export function Swatch() {\n  return <span style={{ padding: 4 }}>x</span>;\n}' src/ui/Swatch.tsx
+rejects "No inline styles" just lint; reset "$init"
+add $'const hero = { style: { color: "hotpink" }, className: "hero" };\nexport function Promo() {\n  return <section {...hero}>Sale</section>;\n}' src/Promo.tsx
+rejects "jsx-props-no-spreading" just lint; reset "$init"
+for el in style script canvas; do
+  printf 'export function Raw() {\n  return <%s>{""}</%s>;\n}\n' "$el" "$el" > src/Raw.tsx
+  rejects "<$el> is forbidden" just lint; reset "$init"
+done
+add $'export function Raw() {\n  return <section dangerouslySetInnerHTML={{ __html: "<b>x</b>" }} />;\n}' src/Raw.tsx
+rejects "no-danger" just lint; reset "$init"
+
+echo "== 19 CSS lint: tokens only, reduced motion, no stylesheet suppressions"
+printf '[data-ui="bad"] {\n  color: #fff;\n}\n' > src/ui/bad.css
+rejects "color-no-hex" just lint-css; reset "$init"
+printf '[data-ui="bad"] {\n  padding: 12px;\n}\n' > src/ui/bad.css
+rejects "declaration-strict-value" just lint-css; reset "$init"
+printf '[data-ui="bad"] {\n  animation-name: spin;\n}\n' > src/ui/bad.css
+rejects "media-prefers-reduced-motion" just lint-css; reset "$init"
+printf '/* stylelint-disable */\n[data-ui="bad"] {\n  padding: 12px;\n}\n' > src/ui/bad.css
+rejects "suppression comment" just config-check; reset "$init"
+echo '{"rules": {}}' > .stylelintrc.json
+rejects ".stylelintrc.json: lint config lives" just config-check; reset "$init"
+
+echo "== 20 UI kit rules (ui-check)"
+just ui-check
+add $'import { Button } from "@ui-sdk/react/button";\nexport const Raw = Button;' src/Raw.ts
+rejects "import ui-sdk only in src/ui" just ui-check; reset "$init"
+add '[data-x] { color: red; }' src/promo.css
+rejects "CSS lives in src/ui" just ui-check; reset "$init"
+add $'import "./ui/card.css";\nexport const n = 1;' src/promo.ts
+rejects "only src/ui imports stylesheets" just ui-check; reset "$init"
+add $'export function Chip() {\n  return <span data-ui="chip">chip</span>;\n}' src/ui/Chip.tsx
+rejects "Chip, with every variant, in the gallery" just ui-check; reset "$init"
+add 'export const brand = "#ff0066";' src/config.ts
+rejects "literal color" just ui-check; reset "$init"
+add 'export const brand = "hotpink";' src/config.ts
+rejects "CSS color name" just ui-check; reset "$init"
+mkdir -p styles && echo '[data-x] { margin: 7px; }' > styles/x.css
+rejects "styles/x.css: CSS lives in src/ui" just ui-check; reset "$init"
+add $'import sheet from "../styles/x.css?inline";\nexport const css = sheet;' src/promo.ts
+rejects "only src/ui imports stylesheets" just ui-check; reset "$init"
+
+echo "== 21 bundle size budget"
+just build >/dev/null 2>&1
+just size >/dev/null
+printf 'export const blob = "%s";\n' "$(head -c 300000 /dev/urandom | base64 -w0)" > src/blob.ts
+sed -i 's|^import { appName } from "./config";|import { blob } from "./blob";\nimport { appName } from "./config";|; s|<Heading level={1}>{appName}</Heading>|<Heading level={1}>{appName + blob.slice(0, 0)}</Heading>|' src/App.tsx
+just build >/dev/null 2>&1
+rejects "exceeded" just size; reset "$init"
+
+echo "== 22 browser checks: section fit, accessibility, HTML, links, console errors"
+browser_rejects() { # browser_rejects WHY: build the bad example and run the browser checks
+  just build >/dev/null 2>&1
+  rejects "$1" just browser
+  reset "$init"
+}
+sed -i 's|<Text variant="lead">|<Text variant="lead">Supercalifragilisticexpialidociousandthensomemoretexttorunofftheedge |' src/App.tsx
+browser_rejects "scrolls sideways"
+sed -i 's|--color-muted-foreground: oklch(40% 0.02 265deg);|--color-muted-foreground: oklch(75% 0.02 265deg);|' src/styles/tokens.css
+browser_rejects "color-contrast"
+sed -i 's|<Heading level={1}>{appName}</Heading>|<Heading level={1}>{appName}</Heading>\n      <Heading level={1}>Again</Heading>|' src/App.tsx
+browser_rejects "heading-level"
+sed -i 's|href="/gallery.html"|href="/missing.html"|' src/App.tsx
+browser_rejects "broken link: /missing.html"
+sed -i 's|^export function App() {|export function App() {\n  console.error("render failed");|' src/App.tsx
+browser_rejects "console error: render failed"
+
+
+echo "== 23 Lighthouse budgets"
+sed -i 's|<main id="root"></main>|<img src="/favicon.svg" alt="" />\n    <main id="root"></main>|' index.html
+just build >/dev/null 2>&1
+rejects "unsized-images" node_modules/.bin/lhci autorun --config=.config/lighthouserc.json --collect.numberOfRuns=1; reset "$init"
+
+echo "== 24 dependency audit"
+jq '.dependencies["lodash"] = "4.17.20"' package.json > x.json && mv x.json package.json
+bun install --silent
+rejects "lodash" just audit; reset "$init"; bun install --silent
+
+echo "== 25 UI edits wait for the brief"
+edit() { echo "{\"tool_input\": {\"file_path\": \"$out/$1\"}}" | .claude/hooks/require-brief.sh; }
+rejects "Blocked: write docs/brief.md" edit src/App.tsx
+edit src/config.ts
+printf '# Brief\n\nA demo.\n' > docs/brief.md
+printf '# Taste\n\nPlain.\n' > docs/taste.md
+edit src/App.tsx
+echo "ok: the hook blocks src/App.tsx until docs/brief.md and docs/taste.md are written, and never blocks src/config.ts"
+reset "$init"
+
+echo "== 26 Stop hook lints changed CSS too"
+printf '[data-ui="bad"] {\n  color: #fff;\n}\n' > src/ui/bad.css
+rejects "color-no-hex" hook; reset "$init"
+
+echo "== 27 required checks only on a new repo"
+stub=$tmp/stub
+mkdir -p "$stub"
+cat > "$stub/gh" <<'GH'
+#!/usr/bin/env bash
+# A stand-in for gh: answers from $GH_CREATED, $GH_RULESETS and $GH_PROTECTED, never calls GitHub.
+case "$*" in
+  *"--jq .created_at"*) echo "$GH_CREATED" ;;
+  *"--jq .default_branch"*) echo main ;;
+  *"/rulesets --jq length"*) echo "$GH_RULESETS" ;;
+  *"/protection"*)
+    case $GH_PROTECTED in
+      1) echo '{}' ;;
+      0) echo "gh: Branch not protected (HTTP 404)" >&2; exit 1 ;;
+      *) echo "gh: Must have admin rights to Repository. (HTTP 403)" >&2; exit 1 ;;
+    esac ;;
+  *) echo "stub gh: unexpected call: $*" >&2; exit 3 ;;
+esac
+GH
+chmod +x "$stub/gh"
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+export GH_RULESETS=0 GH_PROTECTED=0
+GH_CREATED=2020-01-01T00:00:00Z PATH=$stub:$PATH rejects "not a new repo" scripts/require-checks.sh demo/app --dry-run
+GH_CREATED=$now GH_RULESETS=1 PATH=$stub:$PATH rejects "already has a ruleset" scripts/require-checks.sh demo/app --dry-run
+GH_CREATED=$now GH_PROTECTED=1 PATH=$stub:$PATH rejects "already has branch protection" scripts/require-checks.sh demo/app --dry-run
+GH_CREATED=$now GH_PROTECTED=403 PATH=$stub:$PATH rejects "cannot read branch protection" scripts/require-checks.sh demo/app --dry-run
+GH_CREATED=$now PATH=$stub:$PATH scripts/require-checks.sh demo/app --dry-run > "$log"
+jq -e '[.rules[0].parameters.required_status_checks[].context] == ["react / check", "react / commits", "react / secrets"]' "$log" >/dev/null \
+  || { cat "$log"; die "require-checks would not require the CI jobs"; }
+echo "ok: on a new repo it requires react / check, commits and secrets"
 
 echo "== 17 monorepo: the app in a subfolder beside a server"
 mono=$tmp/mono

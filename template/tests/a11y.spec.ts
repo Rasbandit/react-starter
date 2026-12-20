@@ -1,0 +1,45 @@
+// Template-owned. Accessibility: axe on every page in tests/pages.ts, at WCAG 2.2 AAA (contrast 7:1 for body text),
+// with each page's dialogs and popups opened too; and no console errors or uncaught exceptions while it loads.
+import { AxeBuilder } from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import { PAGES } from "./pages";
+
+const TAGS = ["wcag2a", "wcag2aa", "wcag2aaa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
+
+async function violations(page: Page): Promise<string[]> {
+  const { violations: found } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+  return found.map(
+    (v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join(", ")})`,
+  );
+}
+
+/** Opens each dialog in turn (one at a time), runs axe on it, and closes it. */
+async function openEach(page: Page, i = 0): Promise<string[]> {
+  const openers = page.locator('[data-slot="dialog-trigger"]');
+  if (i >= (await openers.count())) {
+    return [];
+  }
+  await openers.nth(i).click();
+  const found = await violations(page);
+  await page.keyboard.press("Escape");
+  return [...found.map((v) => `dialog ${i}: ${v}`), ...(await openEach(page, i + 1))];
+}
+
+for (const { path } of PAGES) {
+  test(`a11y ${path}`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("console", (m) => {
+      if (m.type() === "error") {
+        errors.push(`console error: ${m.text()} ${m.location().url}`);
+      }
+    });
+    page.on("pageerror", (e) => {
+      errors.push(`uncaught: ${e.message}`);
+    });
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    expect(await violations(page), "axe (closed)").toEqual([]);
+    expect(await openEach(page), "axe (dialogs open)").toEqual([]);
+    expect(errors, "console").toEqual([]);
+  });
+}

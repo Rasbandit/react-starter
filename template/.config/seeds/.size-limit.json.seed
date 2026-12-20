@@ -1,0 +1,14 @@
+[
+  {
+    "name": "JavaScript, all pages (brotli)",
+    "path": "dist/assets/*.js",
+    "limit": "170 kB",
+    "brotli": true
+  },
+  {
+    "name": "CSS, all pages (brotli)",
+    "path": "dist/assets/*.css",
+    "limit": "4 kB",
+    "brotli": true
+  }
+]
