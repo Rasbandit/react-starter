@@ -25,7 +25,9 @@ script=$(cat <<'JS'
   }
 JS
 )
-subfolder=$(git rev-parse --show-prefix 2>/dev/null || true)
+# repo_subdir from copier's answers ("." when the app is the whole repo).
+subfolder=$(sed -n "s/^repo_subdir: *['\"]\{0,1\}\([^'\"]*\).*/\1/p" .copier-answers.yml 2>/dev/null || true)
+[[ $subfolder != . ]] || subfolder=
 export SUBFOLDER=$subfolder
 status=0
 if [[ -n $subfolder ]]; then
