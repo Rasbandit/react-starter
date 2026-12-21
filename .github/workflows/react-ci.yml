@@ -13,13 +13,26 @@ on:
         description: Render the template into demo/ first (the starter repo only)
         type: boolean
         default: false
+      runs-on-heavy:
+        description: >-
+          Runner labels as JSON for the job that builds and runs browsers (check: build, tests,
+          browser and Lighthouse checks), e.g. '["self-hosted","heavy"]'; empty means ubuntu-latest.
+          Pull requests whose code is not from this repo always run on ubuntu-latest
+        type: string
+        default: ''
+      runs-on-light:
+        description: >-
+          Runner labels as JSON for the jobs that build nothing (commits, secrets), e.g.
+          '["self-hosted","light"]'; empty means ubuntu-latest. Same fork rule
+        type: string
+        default: ''
 permissions:
   contents: read
 env:
   DIR: ${{ inputs.self-test && 'demo' || inputs.working-directory }}
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || fromJSON(inputs.runs-on-heavy || '"ubuntu-latest"') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -42,7 +55,7 @@ jobs:
         working-directory: ${{ env.DIR }}
   commits:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: &light ${{ github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || fromJSON(inputs.runs-on-light || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -53,7 +66,7 @@ jobs:
           SCRIPT: ${{ inputs.self-test && 'template' || inputs.working-directory }}/scripts/commit-msg.sh
         run: '"$SCRIPT" --range "$BASE" "$HEAD"'
   secrets:
-    runs-on: ubuntu-latest
+    runs-on: *light
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

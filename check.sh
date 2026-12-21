@@ -13,6 +13,16 @@ jq -e . "$here"/.claude-plugin/marketplace.json "$here"/plugin/.claude-plugin/pl
 die() { echo "FAIL: $*" >&2; exit 1; }
 # typos (the rust-starter's spell check, often at a monorepo's root) reads "styl" as a typo.
 grep -rnw 'styl' "$here"/template && die "template spells 'styl', which typos flags at a monorepo root"
+# Every reusable job has a runner class: heavy (check builds and runs browsers) or light. A job
+# with no class is a bug: it ignores the project's runners.
+ci="$here/.github/workflows/react-ci.yml"
+for job in $(yq '.jobs | keys | .[]' "$ci"); do
+  case $job in check) class=heavy ;; *) class=light ;; esac
+  # Not head.repo.fork: head.repo is null once the fork is deleted, and null would pick our runners.
+  [[ $(yq "explode(.) | .jobs.$job.runs-on" "$ci") == "\${{ github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || fromJSON(inputs.runs-on-$class || '\"ubuntu-latest\"') }}" ]] \
+    || die "react-ci.yml job $job does not take its runner from inputs.runs-on-$class with the fork guard"
+done
+echo "ok: react-ci.yml check runs on inputs.runs-on-heavy, the rest on inputs.runs-on-light, forks on ubuntu-latest"
 unpinned() { grep -HnE '^\s*(- )?uses:' "$@" | grep -vE 'uses: \./|@[0-9a-f]{40}( |$)'; }
 git() { command git -c commit.gpgsign=false "$@"; }
 render() { # render DEST [copier -d args]
@@ -22,6 +32,10 @@ render() { # render DEST [copier -d args]
 
 render "$out"
 cd "$out"
+{ grep -qF "runs-on-heavy: \${{ vars.RUNNER_LABELS_HEAVY }}" .github/workflows/ci.yml \
+  && grep -qF "runs-on-light: \${{ vars.RUNNER_LABELS_LIGHT }}" .github/workflows/ci.yml; } \
+  || die "the rendered ci.yml does not pass the runners from RUNNER_LABELS_HEAVY and RUNNER_LABELS_LIGHT"
+actionlint .github/workflows/ci.yml
 git init -q -b main
 bun install --silent
 git add -A && LEFTHOOK=0 git commit -qm "feat: init"
