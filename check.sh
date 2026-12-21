@@ -649,6 +649,11 @@ mkdir -p "$mono" && cd "$mono" && git init -q -b main
 printf '[package]\nname = "server"\n' > Cargo.toml
 render "$mono/web" -d repo_subdir=web
 [[ -e web/.github ]] && die "a subfolder app rendered its own .github (GitHub only reads the repo root's)"
+# The root workflow is copied from the README, so its snippet must pass the runner classes too.
+{ grep -qF "runs-on-heavy: \${{ vars.RUNNER_LABELS_HEAVY }}" web/README.md \
+  && grep -qF "runs-on-light: \${{ vars.RUNNER_LABELS_LIGHT }}" web/README.md; } \
+  || die "the subfolder README's CI snippet does not pass RUNNER_LABELS_HEAVY and RUNNER_LABELS_LIGHT"
+echo "ok: the subfolder README's CI snippet passes the runner classes"
 (cd web && bun install --silent)
 [[ -e lefthook.yml || -e .git/hooks/pre-commit ]] && die "installing the app's packages touched the repo root's git hooks"
 echo "ok: bun install in web/ leaves the repo root's git hooks alone"
