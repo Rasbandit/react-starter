@@ -23,6 +23,11 @@ for job in $(yq '.jobs | keys | .[]' "$ci"); do
     || die "react-ci.yml job $job does not take its runner from inputs.runs-on-$class with the fork guard"
 done
 echo "ok: react-ci.yml check runs on inputs.runs-on-heavy, the rest on inputs.runs-on-light, forks on ubuntu-latest"
+# Public and network-neutral: a project's CI profile (runners, mirrors, caches) lives in the
+# project and reaches these workflows only as inputs. No LAN address or LAN_* variable here.
+lan=$(git -C "$here" ls-files -z | grep -zv -e '\.md$' -e '^check\.sh$' | (cd "$here" && xargs -0 grep -nIE '10\.0\.20\.[0-9]|(^|[^A-Za-z0-9_])LAN_[A-Z]' --)) \
+  && die "LAN addresses or LAN_* variables in the starter: $lan"
+echo "ok: no LAN address or LAN_* variable in the starter"
 unpinned() { grep -HnE '^\s*(- )?uses:' "$@" | grep -vE 'uses: \./|@[0-9a-f]{40}( |$)'; }
 git() { command git -c commit.gpgsign=false "$@"; }
 render() { # render DEST [copier -d args]
