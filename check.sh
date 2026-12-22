@@ -116,7 +116,7 @@ rejects "restricted" just lint; reset "$init"
 add $'export async function load(): Promise<Response> {\n  return await fetch("/api/orders");\n}' src/orders.ts
 rejects "Ask a server through request()" just lint; reset "$init"
 add $'export async function load(): Promise<Response> {\n  return await globalThis.fetch("/api/orders");\n}' src/orders.ts
-rejects "Ask a server through request()" just lint; reset "$init"
+rejects "globalThis.fetch" just lint; reset "$init"
 add $'export const size = localStorage.getItem("size");' src/orders.ts
 rejects "useStored() in src/lib/storage.ts" just lint; reset "$init"
 add $'import { request } from "./lib/http";\n\nexport function load(): Promise<string> {\n  return request("/api/orders", String);\n}' src/orders.ts
@@ -934,7 +934,7 @@ reset "$init"
 mv node_modules/.bin/lhci node_modules/.bin/lhci.real
 cat > node_modules/.bin/lhci <<'SH'
 #!/usr/bin/env bash
-mkdir -p .lighthouseci
+rm -rf .lighthouseci; mkdir .lighthouseci # as lhci does, so no report of an earlier run counts
 echo run >> node_modules/.lhci-runs
 printf '{"environment": {"benchmarkIndex": %s}}' "$LH_SPEED" > .lighthouseci/lhr-1.json
 printf '%s' "$LH_FAILED" > .lighthouseci/assertion-results.json
