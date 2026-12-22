@@ -15,15 +15,22 @@ on:
         default: false
       runs-on-heavy:
         description: >-
-          Runner labels as JSON for the jobs that build, test or run browsers (check, browser,
-          lighthouse), e.g. '["self-hosted","heavy"]'; empty means ubuntu-latest.
-          Pull requests whose code is not from this repo always run on ubuntu-latest
+          Runner labels as JSON for the jobs that build, test or run browsers (check, browser), e.g.
+          '["self-hosted","heavy"]', or ubuntu-latest. Empty means ubuntu-latest in a public repo; in
+          a private one, where GitHub's runners cost money, it fails the run before a machine starts.
+          Pull requests whose code is not from this repo run on ubuntu-latest
+        type: string
+        default: ''
+      runs-on-lighthouse:
+        description: >-
+          Runner labels as JSON for the lighthouse job, which times the page: name a runner that runs
+          nothing else at the same time. Empty means the runner of runs-on-heavy. Same fork rule
         type: string
         default: ''
       runs-on-light:
         description: >-
           Runner labels as JSON for the jobs that build nothing (commits, secrets), e.g.
-          '["self-hosted","light"]'; empty means ubuntu-latest. Same fork rule
+          '["self-hosted","light"]'. Empty and fork rules as for runs-on-heavy
         type: string
         default: ''
 permissions:
@@ -32,10 +39,14 @@ env:
   DIR: ${{ inputs.self-test && 'demo' || inputs.working-directory }}
 jobs:
   # `just check`, split by what each part waits on: `check` (every gate that reads the source, the tests, the audit),
-  # `browser` (the built app in Chrome) and `lighthouse`, alone on its machine because it times the page. Each builds
-  # the app itself: that takes under a second, less than passing dist between jobs.
+  # `browser` (the built app in Chrome) and `lighthouse`, a job of its own because it times the page: give it a runner
+  # that runs nothing else (runs-on-lighthouse). Each builds the app itself: that takes under a second, less than
+  # passing dist between jobs.
+  # runs-on: a private repo with no runner named must not fall back to paid minutes. fromJSON on text that is not JSON
+  # fails the run while GitHub evaluates runs-on, so no machine starts, and the error shows the text up to its first space
+  # (format() only hides the bad JSON from actionlint).
   check:
-    runs-on: &heavy ${{ github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || fromJSON(inputs.runs-on-heavy || '"ubuntu-latest"') }}
+    runs-on: &heavy ${{ github.event.repository.visibility != 'public' && !inputs.runs-on-heavy && fromJSON(format('Set-the-repository-variables-RUNNER_HEAVY-and-RUNNER_LIGHT{0}', '')) || github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || inputs.runs-on-heavy == 'ubuntu-latest' && 'ubuntu-latest' || fromJSON(inputs.runs-on-heavy || '"ubuntu-latest"') }}
     timeout-minutes: 30
     steps:
       - &checkout
@@ -89,7 +100,7 @@ jobs:
       - run: just check-browser
         working-directory: ${{ env.DIR }}
   lighthouse:
-    runs-on: *heavy
+    runs-on: ${{ github.event.repository.visibility != 'public' && !(inputs.runs-on-lighthouse || inputs.runs-on-heavy) && fromJSON(format('Set-the-repository-variables-RUNNER_HEAVY-and-RUNNER_LIGHT{0}', '')) || github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || (inputs.runs-on-lighthouse || inputs.runs-on-heavy) == 'ubuntu-latest' && 'ubuntu-latest' || fromJSON(inputs.runs-on-lighthouse || inputs.runs-on-heavy || '"ubuntu-latest"') }}
     timeout-minutes: 30
     steps:
       - *checkout
@@ -104,7 +115,7 @@ jobs:
         working-directory: ${{ env.DIR }}
   commits:
     if: github.event_name == 'pull_request'
-    runs-on: &light ${{ github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || fromJSON(inputs.runs-on-light || '"ubuntu-latest"') }}
+    runs-on: &light ${{ github.event.repository.visibility != 'public' && !inputs.runs-on-light && fromJSON(format('Set-the-repository-variables-RUNNER_HEAVY-and-RUNNER_LIGHT{0}', '')) || github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || inputs.runs-on-light == 'ubuntu-latest' && 'ubuntu-latest' || fromJSON(inputs.runs-on-light || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

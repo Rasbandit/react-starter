@@ -16,6 +16,9 @@ jobs:
     with:
       # Runner labels as JSON, one repository variable per class: RUNNER_HEAVY for the jobs
       # that build, test or run browsers (e.g. '["self-hosted","heavy"]'), RUNNER_LIGHT for the
-      # rest. Unset means ubuntu-latest. Pull requests from forks always run on ubuntu-latest.
+      # rest. RUNNER_LIGHTHOUSE (optional) names a runner that runs nothing else, for the job that times
+      # the page. Unset means ubuntu-latest in a public repo and an error in a private one (`just setup-repo`
+      # sets them). Pull requests from forks run on ubuntu-latest.
       runs-on-heavy: {% raw %}${{ vars.RUNNER_HEAVY }}{% endraw %}
+      runs-on-lighthouse: {% raw %}${{ vars.RUNNER_LIGHTHOUSE }}{% endraw %}
       runs-on-light: {% raw %}${{ vars.RUNNER_LIGHT }}{% endraw %}

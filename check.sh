@@ -18,16 +18,24 @@ jq -e . "$here"/.claude-plugin/marketplace.json "$here"/plugin/.claude-plugin/pl
 die() { echo "FAIL: $*" >&2; exit 1; }
 # typos (the rust-starter's spell check, often at a monorepo's root) reads "styl" as a typo.
 grep -rnw 'styl' "$here"/template && die "template spells 'styl', which typos flags at a monorepo root"
-# Every reusable job has a runner class: heavy (check builds and runs browsers) or light. A job
-# with no class is a bug: it ignores the project's runners.
+# Every reusable job has a runner class: heavy (check builds and runs browsers), lighthouse (its own, else heavy) or
+# light. A job with no class is a bug: it ignores the project's runners. In a private repo a job whose class names no
+# runner fails while GitHub evaluates runs-on (fromJSON on text that is not JSON), before a paid machine starts.
 ci="$here/.github/workflows/react-ci.yml"
+unset_error="fromJSON(format('Set-the-repository-variables-RUNNER_HEAVY-and-RUNNER_LIGHT{0}', ''))"
+# Not head.repo.fork: head.repo is null once the fork is deleted, and null would pick our runners.
+fork="github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest'"
 for job in $(yq '.jobs | keys | .[]' "$ci"); do
-  case $job in check | browser | lighthouse) class=heavy ;; *) class=light ;; esac
-  # Not head.repo.fork: head.repo is null once the fork is deleted, and null would pick our runners.
-  [[ $(yq "explode(.) | .jobs.$job.runs-on" "$ci") == "\${{ github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || fromJSON(inputs.runs-on-$class || '\"ubuntu-latest\"') }}" ]] \
-    || die "react-ci.yml job $job does not take its runner from inputs.runs-on-$class with the fork guard"
+  case $job in
+    check | browser) runner=inputs.runs-on-heavy; value=$runner ;;
+    lighthouse) value="inputs.runs-on-lighthouse || inputs.runs-on-heavy"; runner="($value)" ;;
+    *) runner=inputs.runs-on-light; value=$runner ;;
+  esac
+  want="\${{ github.event.repository.visibility != 'public' && !$runner && $unset_error || $fork || $runner == 'ubuntu-latest' && 'ubuntu-latest' || fromJSON($value || '\"ubuntu-latest\"') }}"
+  [[ $(yq "explode(.) | .jobs.$job.runs-on" "$ci") == "$want" ]] \
+    || die "react-ci.yml job $job does not take its runner from $value with the unset and fork guards"
 done
-echo "ok: react-ci.yml check, browser and lighthouse run on inputs.runs-on-heavy, the rest on inputs.runs-on-light, forks on ubuntu-latest"
+echo "ok: react-ci.yml check and browser run on runs-on-heavy, lighthouse on runs-on-lighthouse or heavy, the rest on runs-on-light; forks on ubuntu-latest; a private repo without runners fails"
 # Public and network-neutral: a project's CI profile (runners, mirrors, caches) lives in the
 # project and reaches these workflows only as inputs. No LAN address or LAN_* variable here.
 lan=$(git -C "$here" ls-files -z | grep -zv -e '\.md$' -e '^check\.sh$' | (cd "$here" && xargs -0 grep -nIE '10\.0\.20\.[0-9]|(^|[^A-Za-z0-9_])LAN_[A-Z]' --)) \
@@ -46,8 +54,9 @@ render() { # render DEST [copier -d args]
 render "$out"
 cd "$out"
 { grep -qF "runs-on-heavy: \${{ vars.RUNNER_HEAVY }}" .github/workflows/ci.yml \
+  && grep -qF "runs-on-lighthouse: \${{ vars.RUNNER_LIGHTHOUSE }}" .github/workflows/ci.yml \
   && grep -qF "runs-on-light: \${{ vars.RUNNER_LIGHT }}" .github/workflows/ci.yml; } \
-  || die "the rendered ci.yml does not pass the runners from RUNNER_HEAVY and RUNNER_LIGHT"
+  || die "the rendered ci.yml does not pass the runners from RUNNER_HEAVY, RUNNER_LIGHTHOUSE and RUNNER_LIGHT"
 actionlint .github/workflows/ci.yml
 git init -q -b main
 bun install --silent
@@ -716,6 +725,36 @@ echo "ok: an assertion listed as debt is off"
 echo '{"pages": {"/": {"lighthouse": ["unsized-image"]}}}' > debt.json
 rejects "names no budget" scripts/lighthouse.sh --collect.numberOfRuns=1
 reset "$init"
+# A stand-in for lhci: fails the assertions of $LH_FAILED on a machine of speed $LH_SPEED, counting its runs.
+mv node_modules/.bin/lhci node_modules/.bin/lhci.real
+cat > node_modules/.bin/lhci <<'SH'
+#!/usr/bin/env bash
+mkdir -p .lighthouseci
+echo run >> node_modules/.lhci-runs
+printf '{"environment": {"benchmarkIndex": %s}}' "$LH_SPEED" > .lighthouseci/lhr-1.json
+printf '%s' "$LH_FAILED" > .lighthouseci/assertion-results.json
+[[ $LH_FAILED == '[]' ]]
+SH
+chmod +x node_modules/.bin/lhci
+slow='[{"auditId": "categories", "auditProperty": "performance", "level": "error", "passed": false}, {"auditId": "total-blocking-time", "level": "error", "passed": false}]'
+shift_too='[{"auditId": "total-blocking-time", "level": "error", "passed": false}, {"auditId": "cumulative-layout-shift", "level": "error", "passed": false}]'
+quiet=$tmp/quiet; echo "some avg10=0.00 avg60=0.00 avg300=0.00 total=5" > "$quiet"; export LIGHTHOUSE_PRESSURE_FILE=$quiet
+runs_of() { rm -f node_modules/.lhci-runs; if "$@" >"$log" 2>&1; then die "lighthouse passed with failed budgets"; fi; wc -l < node_modules/.lhci-runs; }
+[[ $(LH_SPEED=400 LH_FAILED=$slow runs_of scripts/lighthouse.sh) == 2 ]] || die "lighthouse did not measure again on a busy machine"
+grep -q "machine busy, so this is no proof of a regression" "$log" || { cat "$log"; die "lighthouse did not say the machine was busy"; }
+[[ $(LH_SPEED=2000 LH_FAILED=$slow runs_of scripts/lighthouse.sh) == 1 ]] || die "lighthouse repeated a real regression"
+grep -q "machine busy" "$log" && { cat "$log"; die "lighthouse blamed a fast machine"; }
+[[ $(LH_SPEED=400 LH_FAILED=$shift_too runs_of scripts/lighthouse.sh) == 1 ]] || die "lighthouse excused a layout shift on a busy machine"
+grep -q "machine busy" "$log" && { cat "$log"; die "lighthouse blamed the machine for a layout shift"; }
+# A fast machine shared with other work: the stand-in adds an hour of waiting to the count.
+# shellcheck disable=SC2016 # the stand-in expands it
+sed -i '2i echo "some avg10=0.00 avg60=0.00 avg300=0.00 total=3600000000" > "$LIGHTHOUSE_PRESSURE_FILE"' node_modules/.bin/lhci
+LH_SPEED=2000 LH_FAILED=$slow runs_of scripts/lighthouse.sh >/dev/null
+grep -q "machine busy" "$log" || { cat "$log"; die "lighthouse did not see that the machine was shared"; }
+unset LIGHTHOUSE_PRESSURE_FILE
+mv node_modules/.bin/lhci.real node_modules/.bin/lhci
+rm -rf .lighthouseci node_modules/.lhci-runs
+echo "ok: timings that fail on a slow or shared machine are measured again and reported as machine busy; layout shift, or a fast machine, fails at once"
 
 fi
 if runs source; then

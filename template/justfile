@@ -20,7 +20,7 @@ check-code: deps-check config-check fmt-check typecheck lint lint-css ui-check t
 
 check-browser: build size browser
 
-# Lighthouse on its own machine: a browser test running beside it would change what it measures.
+# Lighthouse on its own: a browser test or a build running beside it on the same machine changes what it measures.
 check-lighthouse: build lighthouse
 
 # Add or raise the template's tools in package.json (.config/dev-deps.json).
