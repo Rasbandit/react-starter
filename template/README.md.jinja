@@ -20,8 +20,8 @@ This app lives in `{{ repo_subdir }}/`. Three files at the repo root wire it in 
     with:
       working-directory: {{ repo_subdir }}
       # Runner labels as JSON per class; unset means ubuntu-latest, fork pull requests always use it.
-      runs-on-heavy: {% raw %}${{ vars.RUNNER_LABELS_HEAVY }}{% endraw %}
-      runs-on-light: {% raw %}${{ vars.RUNNER_LABELS_LIGHT }}{% endraw %}
+      runs-on-heavy: {% raw %}${{ vars.RUNNER_HEAVY }}{% endraw %}
+      runs-on-light: {% raw %}${{ vars.RUNNER_LIGHT }}{% endraw %}
   ```
 - `.github/dependabot.yml`: a `bun` entry with `directory: /{{ repo_subdir }}`.
 
