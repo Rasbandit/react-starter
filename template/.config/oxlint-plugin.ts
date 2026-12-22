@@ -24,16 +24,26 @@ function runsPerItem(node: ESTree.Node): boolean {
   );
 }
 
+/** True for the part of a loop that runs once, before the first round: what `for (const x of await request(...))` lists. */
+function runsOnce(loop: ESTree.Node, part: ESTree.Node | undefined): boolean {
+  return (
+    ((loop.type === "ForOfStatement" || loop.type === "ForInStatement") && loop.right === part) ||
+    (loop.type === "ForStatement" && loop.init === part)
+  );
+}
+
 /** True when the node runs once per item. A function made in a loop (a click handler) runs later: it does not count. */
 function isRepeated(node: ESTree.Node): boolean {
   let at: ESTree.Node | null = node;
+  let from: ESTree.Node | undefined;
   while (at !== null) {
-    if (LOOPS.has(at.type) || runsPerItem(at)) {
+    if ((LOOPS.has(at.type) && !runsOnce(at, from)) || runsPerItem(at)) {
       return true;
     }
     if (FUNCTIONS.has(at.type)) {
       return false;
     }
+    from = at;
     at = at.parent;
   }
   return false;

@@ -4,7 +4,7 @@
 # - .oxlintrc.json does not extend the base and then oxlint-debt.json, leaves off a rule the base
 #   denies or changes its options (at the top level or in an override), or ignores files;
 # - another lint config or ignore file exists (a nested .oxlintrc.json, .eslintignore, a
-#   .stylelintrc, a second stylelint.config.*, ...);
+#   .stylelintrc, a second stylelint.config.*, a vite.config.js, which Vite reads first, ...), or package.json holds one;
 # - a source file holds a suppression comment (oxlint-disable, eslint-disable, @ts-ignore,
 #   stylelint-disable, coverage and copy-paste ignores, html-validate-disable, prettier-ignore, ...);
 # - docs/shared-modules.md names a module that does not exist, or leaves out one that .oxlintrc.json excuses from a
@@ -18,10 +18,10 @@
 # - `vite preview` sends no Content-Security-Policy, or one that allows inline or any-host scripts or styles: the
 #   browser checks would pass an app that breaks behind a strict policy;
 # - a route of src/routes.ts has no page in tests/pages.ts, or router code spells a path that belongs in src/routes.ts;
-# - bunfig.toml installs releases younger than 3 days (minimumReleaseAge);
+# - bunfig.toml installs releases younger than 3 days (minimumReleaseAge), or preloads a file into every check;
 # - package.json runs Vitest under `bun --bun` (jsdom does not load there), or the app has a
 #   client-side router and vite.config.ts keeps appType "mpa";
-# - a budget of .size-limit.json or .config/lighthouserc.json is looser than on origin/main, or gone, and debt.json's
+# - a budget of .size-limit.json or .config/lighthouserc.json is looser than on origin/main (where this branch left it), or gone, and debt.json's
 #   "limits" does not give the new value and why;
 # - a debt list (oxlint-debt.json, .prettierignore, debt.json) names a file `origin/main` does not
 #   have, a glob, or an entry it does not know: debt is for code that existed before, never new.
@@ -32,14 +32,17 @@ cd "$(dirname "$0")/.."
 lists=node_modules/.config-check
 mkdir -p "$lists"
 git ls-files -co --exclude-standard > "$lists/files"
-{ grep -E '(^|/)(vitest\.config\.[cm]?[jt]s|\.eslintignore|\.oxlintignore|\.oxlintrc\.jsonc?|oxlint\.config\.[cm]?[jt]s|\.stylelintrc(\.[a-z]+)?|\.stylelintignore|stylelint\.config\.[cm]?[jt]s)$' "$lists/files" | grep -vxE '\.oxlintrc\.json|stylelint\.config\.mjs' || true; } > "$lists/stray"
+{ grep -E '(^|/)(vitest\.config\.[cm]?[jt]s|\.eslintignore|\.oxlintignore|\.oxlintrc\.jsonc?|oxlint\.config\.[cm]?[jt]s|\.stylelintrc(\.[a-z]+)?|\.stylelintignore|stylelint\.config\.[cm]?[jt]s|\.oxfmtrc\.jsonc?|oxfmt\.config\.[cm]?[jt]s)$|^(vite\.config\.([cm]?js|[cm]ts)|\.?knip\.(jsonc?|[jt]s)|knip\.config\.js|\.size-limit(\.[cm]?[jt]s)?)$' "$lists/files" | grep -vxE '\.oxlintrc\.json|stylelint\.config\.mjs|\.oxfmtrc\.json' || true; } > "$lists/stray"
 { grep -E '\.([cm]?[jt]sx?|css|html)$' "$lists/files" | while read -r f; do [[ -f $f ]] && echo "$f"; done \
-  | xargs -r grep -nE '(eslint|oxlint|stylelint)-disable|@ts-(ignore|nocheck|expect-error)|(v8|c8|istanbul|node:coverage) (ignore|disable)|jscpd:ignore|html-validate-(disable|ignore)|(prettier|oxfmt)-ignore' || true; } > "$lists/suppressed"
+  | xargs -r grep -nE '(eslint|oxlint|stylelint)-disable|@ts-(ignore|nocheck|expect-error)|(v8|c8|istanbul|node:coverage) (ignore|disable)|jscpd:ignore|html-validate-(disable|ignore)|(prettier|oxfmt)-ignore|^\s*(/\*\*|\*).*\s@(public|beta|alias)\b' || true; } > "$lists/suppressed"
 # Files on origin/main (paths relative to this folder); debt may only name these. None: no debt.
 git ls-tree -r --name-only origin/main > "$lists/old" 2>/dev/null || : > "$lists/old"
 git show origin/main:./src/routes.ts > "$lists/routes" 2>/dev/null || : > "$lists/routes"
+git show origin/main:./src/styles/tokens.css > "$lists/tokens" 2>/dev/null || : > "$lists/tokens"
+# Budgets as they were where this branch left main: one main tightened since is not looser here.
+base=$(git merge-base origin/main HEAD 2>/dev/null || echo origin/main)
 for budgets in .size-limit.json .config/lighthouserc.json; do
-  git show "origin/main:./$budgets" > "$lists/old-$(basename "$budgets")" 2>/dev/null || rm -f "$lists/old-$(basename "$budgets")"
+  git show "$base:./$budgets" > "$lists/old-$(basename "$budgets")" 2>/dev/null || rm -f "$lists/old-$(basename "$budgets")"
 done
 # Tracked files that .gitignore matches: oxlint, oxfmt and knip skip them, so they skip every gate.
 git ls-files -ci --exclude-standard > "$lists/hidden"
@@ -65,7 +68,6 @@ script=$(cat <<'JS'
   const level = (v) => (Array.isArray(v) ? v[0] : v);
   const on = (v) => ["deny", "error"].includes(level(v));
   const options = (v) => JSON.stringify(Array.isArray(v) ? v.slice(1) : []);
-  const name = (r) => r.replace(/^eslint\//, "");
   const baseRules = (await read("node_modules/.oxlint.base.json")).rules;
   const denied = Object.entries(baseRules)
     .filter(([, v]) => on(v))
@@ -78,9 +80,12 @@ script=$(cat <<'JS'
     if (!on(have[r])) errors.push(`.oxlintrc.json: ${r} is denied by the template base; keep it on`);
     else if (loosened(r, have[r])) errors.push(`.oxlintrc.json: ${r} must keep the template base's options ${options(baseRules[r])}`);
   }
+  // By the name without its plugin: oxlint takes no-explicit-any and @typescript-eslint/no-explicit-any for typescript's.
+  const bare = (r) => r.split("/").at(-1);
   for (const o of rc.overrides ?? []) {
     for (const [r, v] of Object.entries(o.rules ?? {})) {
-      if (denied.includes(name(r)) && (!on(v) || loosened(name(r), v))) {
+      const same = denied.filter((d) => bare(d) === bare(r));
+      if (same.length && (!on(v) || same.every((d) => loosened(d, v)))) {
         errors.push(`.oxlintrc.json: override turns off or loosens ${r}, which the template base denies (debt goes in oxlint-debt.json)`);
       }
     }
@@ -89,7 +94,7 @@ script=$(cat <<'JS'
     errors.push(".oxlintrc.json: ignorePatterns hides files from lint; put generated files in .gitignore");
   }
   for (const f of await list("stray")) {
-    errors.push(`${f}: lint config lives in .oxlintrc.json and stylelint.config.mjs, test config in vite.config.ts; remove this file`);
+    errors.push(`${f}: lint config lives in .oxlintrc.json and stylelint.config.mjs, test config in vite.config.ts, the others in the template's own files; remove this file`);
   }
   // Changed-line coverage only sees files in the report, and Vitest lists an untested file only
   // when coverage.include matches it. An adopted app's vite.config.ts often has no include.
@@ -170,11 +175,14 @@ script=$(cat <<'JS'
   }
   // The browser checks run against `vite preview`: with no policy there, they miss what a strict one breaks in production.
   const header = Object.entries(vite.preview?.headers ?? {}).find(([k]) => k.toLowerCase() === "content-security-policy");
-  const directives = new Map(String(header?.[1] ?? "").split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
-  for (const kind of ["script-src", "style-src"]) {
-    const sources = directives.get(kind) ?? directives.get("default-src");
+  // As a browser reads it: any case, and the first of two directives with one name counts.
+  const directives = new Map(String(header?.[1] ?? "").toLowerCase().split(";").reverse().map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
+  // Any host, or a whole scheme (data: is inline by another name).
+  const isOpen = (s) => s === "'unsafe-inline'" || /^[a-z][a-z0-9+.-]*:$/.test(s) || /^([a-z]+:\/\/)?\*(:|\/|$)/.test(s);
+  for (const kind of ["script-src", "script-src-elem", "script-src-attr", "style-src", "style-src-elem", "style-src-attr"]) {
+    const sources = directives.get(kind) ?? (/-(elem|attr)$/.test(kind) ? [] : directives.get("default-src"));
     if (!sources) errors.push(`vite.config.ts: preview.headers needs a Content-Security-Policy with default-src or ${kind}: the policy production sends`);
-    else if (sources.some((s) => ["*", "http:", "https:", "'unsafe-inline'"].includes(s))) {
+    else if (sources.some(isOpen)) {
       errors.push(`vite.config.ts: the preview Content-Security-Policy leaves ${kind} open (${sources.join(" ")})`);
     }
   }
@@ -183,6 +191,9 @@ script=$(cat <<'JS'
     if (/\bbun\s+--bun\b/.test(cmd) && /\bvitest\b|\btest\b/.test(cmd)) {
       errors.push(`package.json: scripts.${name} runs Vitest under \`bun --bun\`, where jsdom does not load; drop --bun`);
     }
+  }
+  for (const key of ["knip", "oxlint", "size-limit", "stylelint"]) {
+    if (key in pkg) errors.push(`package.json: "${key}" replaces the tool's own config file; remove it`);
   }
   const deps = { ...pkg.dependencies, ...pkg.devDependencies };
   const router = ["react-router", "react-router-dom", "@tanstack/react-router", "wouter"].find((d) => d in deps);
@@ -244,7 +255,8 @@ script=$(cat <<'JS'
       errors.push(`the budget "${name}" is looser than on origin/main (${was.shown} -> ${shown}): make the app smaller or faster, or give the reason in debt.json: {"limits": {"${name}": {"limit": ${JSON.stringify(shown)}, "reason": "why"}}}`);
     }
   }
-  const { install = {} } = Bun.TOML.parse(await Bun.file("bunfig.toml").text());
+  const { install = {}, preload } = Bun.TOML.parse(await Bun.file("bunfig.toml").text());
+  if (preload !== undefined) errors.push("bunfig.toml: preload runs before every check of these scripts and could end it; import the file where it is needed");
   if (!(install.minimumReleaseAge >= 259200)) errors.push("bunfig.toml: [install] minimumReleaseAge must be at least 259200 (3 days, in seconds)");
   const debt = await read("oxlint-debt.json");
   if (JSON.stringify(Object.keys(debt)) !== '["overrides"]') errors.push("oxlint-debt.json: only \"overrides\" allowed");
@@ -274,6 +286,7 @@ script=$(cat <<'JS'
   };
   // scripts/theme-check.sh reads it. A new app has both themes from the start.
   if ("theme" in more && !old.has("src/styles/tokens.css")) errors.push("debt.json: theme is only for an app that origin/main already has; a new one has both themes");
+  else if ("theme" in more && (await Bun.file(`${process.env.LISTS}/tokens`).text()).includes("light-dark(")) errors.push("debt.json: origin/main has both themes; an app does not go back to one");
   lists("stylelint", more.stylelint);
   lists("ui", more.ui, ["stylesheets", "imports", "colors", "elements"], false);
   // A page with browser debt: its HTML file must be on origin/main too ("/" is index.html).
@@ -301,4 +314,5 @@ script=$(cat <<'JS'
   process.exit(errors.length ? 1 : 0);
 JS
 )
-bun -e "$script"
+# Not the project's bunfig.toml: its preload would run first.
+bun --config=/dev/null -e "$script"

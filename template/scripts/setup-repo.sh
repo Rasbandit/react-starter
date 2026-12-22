@@ -27,7 +27,9 @@ changes=()
 for name in RUNNER_HEAVY RUNNER_LIGHT RUNNER_LIGHTHOUSE; do
   # 404 means the variable is not set; any other failure (no rights, no network) stops here.
   if have=$(gh api "repos/$repo/actions/variables/$name" --jq .value 2>&1); then :
-  elif [[ $have == *"HTTP 404"* ]]; then have=
+  elif [[ $have == *"HTTP 404"* ]]; then
+    # An organization may set it for all its repos.
+    have=$(gh api "repos/$repo/actions/organization-variables" --jq ".variables[] | select(.name == \"$name\") | .value" 2>/dev/null) || have=
   else echo "setup-repo: cannot read $name on $repo: $have" >&2; exit 1; fi
   value=${want[$name]:-$have}
   if [[ -z $value && $name != RUNNER_LIGHTHOUSE ]]; then

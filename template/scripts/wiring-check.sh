@@ -13,7 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$(git rev-parse --show-toplevel)
 # The starter's own CI renders an app into demo/, where nothing is wired.
-[[ ! -e $root/copier.yml ]] || { echo "wiring: skipped inside the starter"; exit 0; }
+[[ ! -e $root/template/scripts/wiring-check.sh ]] || { echo "wiring: skipped inside the starter"; exit 0; }
 answer() { sed -n "s/^$1: *['\"]\{0,1\}\([^'\"]*\).*/\1/p" .copier-answers.yml; }
 dir=$(answer repo_subdir)
 here=$(git rev-parse --show-prefix)
@@ -100,7 +100,11 @@ script=$(cat <<'JS'
       if (open.length) errors.push(`.github/dependabot.yml: the /${app} entry must ignore the packages the template sets the version of (its updates would fail deps-check): ${open.join(", ")}${model("dependabot.yml")}`);
     }
 
-    const events = JSON.parse((await text(".claude/settings.json")) ?? "{}").hooks ?? {};
+    const settings = JSON.parse((await text(".claude/settings.json")) ?? "{}");
+    const events = settings.hooks ?? {};
+    const denied = settings.permissions?.deny ?? [];
+    const open = (await Bun.file(".config/root/claude-settings.json").json()).permissions.deny.filter((rule) => !denied.includes(rule));
+    if (open.length) errors.push(`the root .claude/settings.json does not deny skipping the git hooks: ${open.join(", ")}${model("claude-settings.json")}`);
     for (const [event, file] of [["PreToolUse", "require-brief.sh"], ["PostToolUse", "format-file.sh"], ["Stop", "lint-changed.sh"], ["SubagentStop", "lint-changed.sh"]]) {
       const commands = (events[event] ?? []).flatMap((m) => m.hooks ?? []).map((h) => h.command ?? "");
       if (!commands.some((c) => c.includes(`/${app}/.claude/hooks/${file}`))) {

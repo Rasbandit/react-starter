@@ -47,8 +47,11 @@ script=$(cat <<'JS'
   const allowed = new Set(await json(".config/licenses.json"));
   const kept = (await json("debt.json")).licenses ?? {};
   // SPDX: any side of an OR will do, every side of an AND must.
-  const isAllowed = (license) =>
-    license.replace(/[()]/g, "").split(/\s+OR\s+/).some((side) => side.split(/\s+AND\s+/).every((id) => allowed.has(id.trim())));
+  const plain = (text) => text.split(/\s+OR\s+/).some((side) => side.split(/\s+AND\s+/).every((id) => id.trim() === "yes" || allowed.has(id.trim())));
+  const isAllowed = (license) => {
+    const inner = license.replace(/\(([^()]*)\)/, (_, text) => (plain(text) ? "yes" : "no"));
+    return inner === license ? plain(license) : isAllowed(inner);
+  };
   const errors = [];
   for (const { name, version, license } of packages) {
     if (isAllowed(license)) continue;
