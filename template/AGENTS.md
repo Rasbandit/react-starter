@@ -34,6 +34,6 @@ Components wrap [ui-sdk](https://ui-sdk.dev) (`@ui-sdk/react`, beta: behaviour, 
 
 ## Gates
 - Warnings are errors. Do not loosen a lint, a compiler option, a budget or a gate, and do not edit template-owned files (`.config/`, `scripts/`, `justfile`, `lefthook.yml`, `.oxfmtrc.json`, `stylelint.config.mjs`, `src/ui/`, `tests/support/`, `tests/*.spec.ts`, this file); ask. `just config-check` fails when a project config turns off what the template's base turns on.
-- `just check` must pass before work is done (it builds the app and runs the browser checks and Lighthouse in the system Chrome); after a visible change, also run the `visual-check` skill. The Stop hook type-checks and lints the files you changed; it lets you stop on a second try, so a red lint there is still your work to fix.
+- Work is done when CI is green at the last commit you pushed (`gh pr checks`), not when a local run passed. Locally run the gate you are working on (`just lint`, `just test`), or `just check` for all of them (it builds the app and runs the browser checks and Lighthouse in the system Chrome). After a visible change, also run the `visual-check` skill. The Stop hook (yours and each subagent's) type-checks and lints the files you changed; it lets you stop on a second try, so a red lint there is still your work to fix.
 - Changed lines need tests: `just coverage-changed` fails when under 90% of the changed executable lines ran in a test.
 - When a correction repeats, use the `promote-pattern` skill.

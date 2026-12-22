@@ -2,28 +2,19 @@
 
 Built from [react-starter](https://github.com/{{ starter_repo }}): Vite, React, strict TypeScript, a UI kit on ui-sdk (`src/ui/`, design values in `src/styles/tokens.css`) and gates.
 
-Setup: `just setup` (installs packages, the template's tools and the ui-sdk skill{% if repo_subdir == '.' %}, and the git hooks{% endif %}). Develop: `bun run dev` (the gallery of every component: `/gallery.html`). Before calling work done: `just check` (needs Google Chrome for the browser checks and Lighthouse).
+Setup: `just setup` (installs packages, the template's tools and the ui-sdk skill{% if repo_subdir == '.' %}, and the git hooks{% endif %}). Develop: `bun run dev` (the gallery of every component: `/gallery.html`). Try a change: `just check` (needs Google Chrome for the browser checks and Lighthouse; CI also checks commit subjects, secrets, known vulnerabilities and edits to template-owned files). Work is done when CI is green at the last commit.
+Update from the starter: `uvx copier update`, then `just setup`{% if repo_subdir != '.' %}, and pin the root workflow's `react-ci.yml` to the starter commit `just wiring` names{% endif %}.
+
+## New GitHub repo
+`just setup-repo` sets where CI runs, installs the git hooks and says whether GitHub stops a merge with red checks. It shows the changes and asks first.
+
+CI reads three repository variables, each runner labels as JSON (`["self-hosted","heavy"]`) or `ubuntu-latest`: `RUNNER_HEAVY` (tests, build, browser), `RUNNER_LIGHT` (commit subjects, secrets) and, optional, `RUNNER_LIGHTHOUSE` (a runner that runs nothing else, for the job that times the page). In a private repo, where GitHub's own runners cost money, CI fails until the first two are set.
 {%- if repo_subdir == '.' %}
-New GitHub repo: after the first CI run, `scripts/require-checks.sh OWNER/REPO` makes its checks required (never run it on an existing repo; it refuses one).
+
+After the first CI run, `scripts/require-checks.sh OWNER/REPO` makes its checks required (never run it on an existing repo; it refuses one). GitHub's free plan has no such rule for a private repo; the script says so.
 {%- endif %}
-Update from the starter: `uvx copier update`, then `just setup && just check`.
 {%- if repo_subdir != '.' %}
 
 ## In the monorepo
-This app lives in `{{ repo_subdir }}/`. Three files at the repo root wire it in (they belong to the repo, not to this app):
-
-- `lefthook.yml`: `extends: [{{ repo_subdir }}/lefthook.yml]`, then `lefthook install` at the root. Root jobs named `gitleaks` and `commit-msg` merge with this app's (they run once). This app does not install lefthook itself.
-- `.github/workflows/<name>.yml`: a job that calls the starter's CI in this folder:
-  ```yaml
-  {{ project_name }}:
-    uses: {{ starter_repo }}/.github/workflows/react-ci.yml@{{ _copier_conf.vcs_ref_hash }}
-    with:
-      working-directory: {{ repo_subdir }}
-      # Runner labels as JSON per class; unset means ubuntu-latest, fork pull requests always use it.
-      runs-on-heavy: {% raw %}${{ vars.RUNNER_HEAVY }}{% endraw %}
-      runs-on-light: {% raw %}${{ vars.RUNNER_LIGHT }}{% endraw %}
-  ```
-- `.github/dependabot.yml`: a `bun` entry with `directory: /{{ repo_subdir }}`.
-
-Start Claude Code in `{{ repo_subdir }}/` to get this app's hooks, rules and plugin (`.claude/settings.json`).
+This app lives in `{{ repo_subdir }}/`. Four files at the repo root wire it in: `lefthook.yml`, a workflow that calls the starter's CI, `.github/dependabot.yml` and `.claude/settings.json`. They belong to the repo, not to this app: `just wire` adds the ones that do not exist, complete, from `.config/root/`, and `just wiring` (part of `just check`) names what an existing one lacks. Then run `lefthook install` at the root. Root jobs named `gitleaks` and `commit-msg` merge with this app's (they run once). This app does not install lefthook itself.
 {%- endif %}

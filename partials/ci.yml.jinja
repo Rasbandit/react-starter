@@ -1,0 +1,25 @@
+name: {{ group }}
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: {{ group }}-{% raw %}${{ github.ref }}{% endraw %}
+  cancel-in-progress: {% raw %}${{ github.ref != 'refs/heads/main' }}{% endraw %}
+permissions:
+  contents: read
+jobs:
+  {{ job }}:
+    uses: {{ starter_repo }}/.github/workflows/react-ci.yml@{{ _copier_conf.vcs_ref_hash }}
+    with:
+{%- if repo_subdir != '.' %}
+      working-directory: {{ repo_subdir }}
+{%- endif %}
+      # Runner labels as JSON, one repository variable per class: RUNNER_HEAVY for the jobs
+      # that build, test or run browsers (e.g. '["self-hosted","heavy"]'), RUNNER_LIGHT for the
+      # rest. RUNNER_LIGHTHOUSE (optional) names a runner that runs nothing else, for the job that times
+      # the page. Unset means ubuntu-latest in a public repo and an error in a private one (`just setup-repo`
+      # sets them). Pull requests from forks run on ubuntu-latest.
+      runs-on-heavy: {% raw %}${{ vars.RUNNER_HEAVY }}{% endraw %}
+      runs-on-lighthouse: {% raw %}${{ vars.RUNNER_LIGHTHOUSE }}{% endraw %}
+      runs-on-light: {% raw %}${{ vars.RUNNER_LIGHT }}{% endraw %}

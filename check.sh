@@ -6,13 +6,15 @@
 # `source` all others. CI runs the halves side by side (.github/workflows/ci.yml); no argument runs both.
 set -euo pipefail
 part=${1:-all}
+# The fixtures commit without git hooks; `just wiring` checks for installed hooks outside CI only (section 12b).
+export CI=true
 case $part in all | source | browser) ;; *) echo "usage: ./check.sh [source|browser]" >&2; exit 2 ;; esac
 runs() { [[ $part == all || $part == "$1" ]]; }
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 [[ -n ${KEEP:-} ]] || trap 'rm -rf "$tmp"' EXIT
 out=$tmp/app
-shellcheck "$here"/check.sh "$here"/template/scripts/*.sh "$here"/template/.claude/hooks/*.sh
+shellcheck "$here"/check.sh "$here"/bump-tools.sh "$here"/template/scripts/*.sh "$here"/template/.claude/hooks/*.sh
 actionlint "$here"/.github/workflows/*.yml
 jq -e . "$here"/.claude-plugin/marketplace.json "$here"/plugin/.claude-plugin/plugin.json >/dev/null
 die() { echo "FAIL: $*" >&2; exit 1; }
@@ -391,6 +393,39 @@ reset "$init"; bun install --silent
 jq 'del(.dependencies["@ui-sdk/react"])' package.json > x.json && mv x.json package.json
 rejects "@ui-sdk/react@" just deps-check
 reset "$init"
+
+jq -e 'all(.[]; test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' .config/dev-deps.json >/dev/null || die "dev-deps.json holds a range: a new release would change the gates of a project that changed nothing"
+echo "ok: the template's tools have exact versions"
+for name in $(jq -r 'keys[]' .config/dev-deps.json .config/deps.json); do
+  NAME=$name yq -e '.updates[0].ignore[] | select(."dependency-name" == strenv(NAME))' .github/dependabot.yml >/dev/null \
+    || die "Dependabot would raise $name, which deps-check then refuses"
+done
+echo "ok: Dependabot leaves the template's packages to copier update"
+sed -i 's/^minimumReleaseAge.*/minimumReleaseAge = 3600/' bunfig.toml
+rejects "minimumReleaseAge must be at least 259200" just config-check
+# bun honours the setting: with an age no release has, it finds none.
+sed -i 's/^minimumReleaseAge.*/minimumReleaseAge = 999999999/' bunfig.toml
+rejects "minimum-release-age" bun add is-number@7.0.0 --no-cache
+reset "$init"; bun install --silent
+
+echo "== 12b something runs the gates: hooks, CI, and the root files of a subfolder app"
+just wiring
+[[ ! -e .git/hooks/pre-commit ]] || rm .git/hooks/pre-commit
+CI='' rejects "git's hooks are not installed" just wiring
+lefthook install >/dev/null
+CI='' just wiring
+rm .git/hooks/*
+sed -i -E 's/(react-ci\.yml@).*/\10123456789012345678901234567890123456789/' .github/workflows/ci.yml
+rejects "but the app was rendered from" just wiring; reset "$init"
+rm .github/workflows/ci.yml
+rejects "no workflow calls the starter's react-ci.yml" just wiring; reset "$init"
+sed -i 's/^repo_subdir: .*/repo_subdir: web/' .copier-answers.yml
+rejects "says repo_subdir: web, but the app is in ." just wiring; reset "$init"
+echo "ok: just wiring wants the hooks, and CI pinned to the commit the app was rendered from"
+for event in Stop SubagentStop; do
+  jq -e ".hooks.${event}[0].hooks[0].command | contains(\"lint-changed.sh\")" .claude/settings.json >/dev/null || die "no lint hook on $event"
+done
+echo "ok: the lint hook runs when Claude and when a subagent stops"
 
 echo "== 13 template-owned and project-owned files"
 add '// mine' src/App.tsx
@@ -819,7 +854,13 @@ cat > "$stub/gh" <<'GH'
 case "$*" in
   *"--jq .created_at"*) echo "$GH_CREATED" ;;
   *"--jq .default_branch"*) echo main ;;
-  *"/rulesets --jq length"*) echo "$GH_RULESETS" ;;
+  *"/rulesets --jq length"*)
+    [[ $GH_RULESETS != plan ]] || { echo "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)" >&2; exit 1; }
+    echo "$GH_RULESETS" ;;
+  *"--jq .visibility"*) echo "$GH_VISIBILITY" ;;
+  *"/actions/variables/$GH_SET "*) echo '["mine"]' ;;
+  *"/actions/variables/"*) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+  "variable set"*) echo "$*" >> "$GH_LOG" ;;
   *"/protection"*)
     case $GH_PROTECTED in
       1) echo '{}' ;;
@@ -831,7 +872,7 @@ esac
 GH
 chmod +x "$stub/gh"
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-export GH_RULESETS=0 GH_PROTECTED=0
+export GH_RULESETS=0 GH_PROTECTED=0 GH_SET=none GH_LOG=$tmp/gh.log GH_VISIBILITY=private
 GH_CREATED=2020-01-01T00:00:00Z PATH=$stub:$PATH rejects "not a new repo" scripts/require-checks.sh demo/app --dry-run
 GH_CREATED=$now GH_RULESETS=1 PATH=$stub:$PATH rejects "already has a ruleset" scripts/require-checks.sh demo/app --dry-run
 GH_CREATED=$now GH_PROTECTED=1 PATH=$stub:$PATH rejects "already has branch protection" scripts/require-checks.sh demo/app --dry-run
@@ -841,17 +882,33 @@ jq -e '[.rules[0].parameters.required_status_checks[].context] == ["react / chec
   || { cat "$log"; die "require-checks would not require the CI jobs"; }
 echo "ok: on a new repo it requires react / check, browser, lighthouse, commits and secrets"
 
+GH_CREATED=$now GH_RULESETS=plan PATH=$stub:$PATH rejects "GitHub offers none for demo/app" scripts/require-checks.sh demo/app
+echo "ok: on a plan without merge rules it says so"
+
+echo "== 27b setup-repo names the runners and asks before it changes anything"
+git remote add origin git@github.com:demo/app.git
+setup() { PATH=$stub:$PATH scripts/setup-repo.sh "$@"; }
+: > "$GH_LOG"
+rejects "name the runners" setup
+GH_RULESETS=plan setup --heavy '["big"]' --light '["small"]' <<<n >"$log" 2>&1 && die "setup-repo went on after a no"
+grep -q "GitHub offers none" "$log" || { cat "$log"; die "setup-repo hides that nothing stops a merge"; }
+[[ ! -s $GH_LOG ]] || die "setup-repo changed a variable after a no"
+rejects "takes JSON" setup --heavy big
+GH_SET=RUNNER_LIGHT setup --heavy '["big"]' <<<y >"$log" 2>&1 || { cat "$log"; die "setup-repo failed"; }
+[[ $(cat "$GH_LOG") == 'variable set RUNNER_HEAVY --repo demo/app --body ["big"]' ]] || { cat "$GH_LOG"; die "setup-repo set other variables than the one that changes"; }
+grep -qs lefthook .git/hooks/pre-commit || die "setup-repo did not install the hooks"
+: > "$GH_LOG"
+GH_VISIBILITY=public setup <<<y >"$log" 2>&1
+[[ $(grep -c 'body ubuntu-latest' "$GH_LOG") == 2 ]] || { cat "$GH_LOG"; die "a public repo did not get ubuntu-latest"; }
+echo "ok: setup-repo sets what changes, after a yes, and says when no merge rule exists"
+rm .git/hooks/*; git remote remove origin
+
 echo "== 17 monorepo: the app in a subfolder beside a server"
 mono=$tmp/mono
 mkdir -p "$mono" && cd "$mono" && git init -q -b main
 printf '[package]\nname = "server"\n' > Cargo.toml
 render "$mono/web" -d repo_subdir=web
 [[ -e web/.github ]] && die "a subfolder app rendered its own .github (GitHub only reads the repo root's)"
-# The root workflow is copied from the README, so its snippet must pass the runner classes too.
-{ grep -qF "runs-on-heavy: \${{ vars.RUNNER_HEAVY }}" web/README.md \
-  && grep -qF "runs-on-light: \${{ vars.RUNNER_LIGHT }}" web/README.md; } \
-  || die "the subfolder README's CI snippet does not pass RUNNER_HEAVY and RUNNER_LIGHT"
-echo "ok: the subfolder README's CI snippet passes the runner classes"
 (cd web && bun install --silent)
 [[ -e lefthook.yml || -e .git/hooks/pre-commit ]] && die "installing the app's packages touched the repo root's git hooks"
 echo "ok: bun install in web/ leaves the repo root's git hooks alone"
@@ -872,6 +929,21 @@ echo "ok: the app leaves lefthook to the root (knip finds no unused lefthook bef
 echo "ok: deps-check keeps a subfolder app's trustedDependencies empty and lefthook out; just deps fixes both"
 # A Rust root's .editorconfig (indent 4) must not change how the app is formatted.
 printf 'root = true\n[*]\nindent_style = space\nindent_size = 4\nmax_line_length = 80\n' > .editorconfig
+rejects "no workflow calls the starter's react-ci.yml for web" bash -c 'cd web && just wiring'
+for want in "the root lefthook.yml does not extend" "has no bun entry for /web" "does not run web/.claude/hooks/lint-changed.sh on SubagentStop"; do
+  grep -q "$want" "$log" || { cat "$log"; die "wiring did not say: $want"; }
+done
+(cd web && just wire && just wiring) || die "just wire did not wire the app in"
+actionlint .github/workflows/demo.yml
+[[ $(yq '.jobs.demo.with | keys | join(" ")' .github/workflows/demo.yml) == "working-directory runs-on-heavy runs-on-lighthouse runs-on-light" ]] \
+  || die "the root workflow does not pass the folder and the runner classes"
+yq -i 'del(.updates[0].ignore[0])' .github/dependabot.yml
+rejects "must ignore the packages the template sets" bash -c 'cd web && just wiring'
+cp web/.config/root/dependabot.yml .github/dependabot.yml
+echo '# mine' > lefthook.yml
+(cd web && just wire >/dev/null)
+[[ $(cat lefthook.yml) == '# mine' ]] || die "just wire changed a root file that existed"
+echo "ok: just wire adds the root files a subfolder app needs, and just wiring fails without them"
 printf 'extends:\n  - web/lefthook.yml\npre-commit:\n  jobs:\n    - name: gitleaks\n      run: gitleaks git --pre-commit --staged --redact --no-banner\n' > lefthook.yml
 [[ $(lefthook dump | grep -c 'name: gitleaks') == 1 ]] || { lefthook dump; die "a root gitleaks job and the app's both run"; }
 echo "ok: a root job named like the app's (gitleaks) runs once"

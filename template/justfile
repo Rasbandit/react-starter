@@ -11,12 +11,16 @@ setup:
     scripts/deps.sh
     scripts/seeds.sh
     just skills
-    @if [ -z "$(git rev-parse --show-prefix)" ]; then lefthook install; else echo "git hooks: add this app's lefthook.yml to 'extends' in the repo root's lefthook.yml, then run lefthook install there"; fi
+    @if [ -z "$(git rev-parse --show-prefix)" ]; then lefthook install; else scripts/wiring-check.sh || echo "just wire adds the missing root files"; fi
+
+# Once per repo: where CI runs (GitHub variables) and the git hooks. Shows the changes and asks first.
+setup-repo *args:
+    scripts/setup-repo.sh {{args}}
 
 check: check-code check-browser check-lighthouse
 
 # CI runs `check-code`, `check-browser` and `check-lighthouse` as three parallel jobs (the starter's react-ci.yml).
-check-code: deps-check config-check fmt-check typecheck lint lint-css ui-check test coverage-changed unused dup
+check-code: deps-check config-check wiring fmt-check typecheck lint lint-css ui-check test coverage-changed unused dup
 
 check-browser: build size browser
 
@@ -34,6 +38,15 @@ deps-check:
 config-check:
     scripts/seeds.sh --check
     scripts/config-check.sh
+
+# Something runs these gates: the git hooks, CI at the starter commit this app came from and, for an app in a subfolder,
+# the repo root's lefthook.yml, Dependabot and Claude Code settings.
+wiring:
+    scripts/wiring-check.sh
+
+# Add the root files a subfolder app needs, from .config/root/. Never changes one that exists.
+wire:
+    scripts/wiring-check.sh --write
 
 fmt:
     oxfmt .

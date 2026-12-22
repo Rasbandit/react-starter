@@ -1,0 +1,6 @@
+{%- set group = project_name -%}
+{%- set job = project_name -%}
+# The gates of {{ repo_subdir }}/: the starter's reusable workflow ({{ starter_repo }}/.github/workflows/react-ci.yml), pinned to
+# the starter commit {{ repo_subdir }}/ was rendered from. `just wiring` fails when the two part: bump the pin with each
+# `copier update`.
+{% include 'partials/ci.yml.jinja' %}

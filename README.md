@@ -3,13 +3,13 @@
 A copier template for strict React apps (Vite, React 19, TypeScript 7) where AI agents reuse shared modules and a shared UI kit instead of copying code. It renders into a repo of its own or into a subfolder of a monorepo (for example `web/` beside a Rust server).
 
 New app: `uvx copier copy gh:Rasbandit/react-starter <dir>`, then `git init && just setup`, then run the `project-kickoff` skill in Claude Code.
-In a monorepo: `uvx copier copy -d repo_subdir=web gh:Rasbandit/react-starter web`; the app's `README.md` lists the three root files to wire in (lefthook `extends`, a CI job, a Dependabot entry).
+In a monorepo: `uvx copier copy -d repo_subdir=web gh:Rasbandit/react-starter web`; then `just wire` in `web/` adds the root files that wire it in (lefthook, a CI workflow, Dependabot, Claude Code settings) and `just wiring` checks them.
 Update an app: `uvx copier update` inside it, then `just setup && just check` (`just setup` also adds project files a newer template needs, from `.config/seeds/`; see the CHANGELOG for upgrade steps).
 Needs: bun, Node 22.12+, just, uv, gitleaks, jq, Google Chrome (browser checks and Lighthouse).
-Required checks on a new GitHub repo: after the first CI run, `scripts/require-checks.sh OWNER/REPO` (it refuses a repo older than a week or one that already has a ruleset or branch protection; `--dry-run` prints the ruleset).
+Required checks on a new GitHub repo: after the first CI run, `scripts/require-checks.sh OWNER/REPO` (it refuses a repo older than a week or one that already has a ruleset or branch protection; `--dry-run` prints the ruleset). GitHub's free plan has no merge rules for private repos; there the script says so, and whoever merges must look at the checks.
 
 ## Gates
-`just check` runs all of these except secrets and audit; `./check.sh` here proves each one rejects a bad example.
+`just check` runs all of these except secrets, audit and commit subjects; `./check.sh` here proves each one rejects a bad example.
 
 | Gate | Tool | Recipe |
 |---|---|---|
@@ -22,6 +22,7 @@ Required checks on a new GitHub repo: after the first CI run, `scripts/require-c
 | Copy-paste: a copy that `origin/main` lacks fails | jscpd | `just dup` |
 | Project configs do not turn off or loosen what the template's bases turn on; no other lint config or ignore file; no suppression comments | `scripts/config-check.sh` | `just config-check` |
 | The template's tools are in `package.json` at the template's versions | `scripts/deps.sh` (`.config/dev-deps.json`) | `just deps-check` / `just deps` |
+| Something runs the gates: git hooks installed, CI pinned to the commit the app came from, and in a monorepo the root's lefthook, Dependabot and Claude Code settings | `scripts/wiring-check.sh` | `just wiring` / `just wire` |
 | No one-off UI: raw `div`, `span`, `p`, headings, `a`, `button`, form elements, `className` and `style` are errors outside `src/ui` | oxlint (`react/forbid-*` in `.config/oxlint.base.json`) | `just lint` |
 | CSS reads tokens only (no literal colors, sizes, spacing, fonts, radius, shadows, layers), OKLCH, reduced motion, focus styles, no bare element or class selectors | stylelint (`stylelint.config.mjs`) | `just lint-css` |
 | UI kit rules: ui-sdk and stylesheets only in `src/ui`, every component in the gallery, no literal colors in code | `scripts/ui-check.sh` | `just ui-check` |
@@ -61,6 +62,8 @@ Project configs extend the template's bases, so a template update reaches them; 
 `src/ui/` holds the shared components, built on [ui-sdk](https://ui-sdk.dev) (`@ui-sdk/react`, Vercel, beta, Apache-2.0): ui-sdk gives behaviour, focus, keyboard and ARIA with no styles; each wrapper adds typed variants and styles its `data-ui` parts in its own CSS, reading only the design tokens in `src/styles/tokens.css` (OKLCH colors, type, space, sizes, radius, shadows, motion, layers). Components: AppShell, Page, Section, Stack, Row, Heading, Text, Code, Link (with `LinkProvider` for a client-side router), Button, Menu (actions and links, such as an account menu), Card, Badge, Callout, Progress, Spinner, Toasts (`notify()`), Dialog, Disclosure, Table, List, TextField (text, password, search, textarea), NumberField, SelectField, Autocomplete (text with suggestions), FileField, Checkbox, CheckboxGroup, RadioGroup, SegmentedControl, Slider, Fieldset, Switch, Tabs, Form, LoadView (with the `useLoad` hook: loading, failed, empty, there) and ErrorScreen, which `mount()` shows in place of a page that threw; its `onError` option gets every unhandled error. `gallery.html` shows each with every variant (`src/ui/gallery/`); design choices are made there. ui-sdk is pinned to an exact beta version in `.config/deps.json`: read its changelog before raising it.
 
 New projects also start with two small modules of their own in `src/lib/`: `request()`, the only caller of `fetch`, and `useStored()`, the only user of `localStorage`; `.oxlintrc.json` bans the raw calls elsewhere in `src/`.
+
+Tool versions are exact (`.config/dev-deps.json`), Dependabot leaves them alone, and bun installs no release younger than 3 days (`bunfig.toml`), so no project's gates change by themselves. `./bump-tools.sh` here moves them.
 
 Skills (plugin `react-kit`): `project-kickoff` (brief, taste, tokens), `pick-palette`, `design-variants`, `add-component`, `new-screen`, `section-fit`, `visual-check`, `test-on-devices`, `profile-perf`, `new-module`, `promote-pattern`.
 

@@ -1,0 +1,102 @@
+{
+  "extraKnownMarketplaces": {
+    "react-starter": { "source": { "source": "github", "repo": "{{ starter_repo }}" } }
+  },
+  "enabledPlugins": { "react-kit@react-starter": true },
+  "permissions": {
+    "deny": [
+      "Bash(git commit --no-verify*)",
+      "Bash(git commit * --no-verify*)",
+      "Bash(git commit -n*)",
+      "Bash(git commit * -n*)",
+      "Bash(git push --no-verify*)",
+      "Bash(git push * --no-verify*)",
+      "Bash(LEFTHOOK=0 *)",
+      "Bash(git -c core.hooksPath*)"
+    ],
+    "ask": [
+      "Edit(/{{ at }}.config/**)",
+      "Edit(/{{ at }}scripts/**)",
+      "Edit(/{{ at }}justfile)",
+      "Edit(/{{ at }}lefthook.yml)",
+      "Edit(/{{ at }}.oxfmtrc.json)",
+      "Edit(/{{ at }}.oxlintrc.json)",
+      "Edit(/{{ at }}oxlint-debt.json)",
+      "Edit(/{{ at }}debt.json)",
+      "Edit(/{{ at }}.prettierignore)",
+      "Edit(/{{ at }}.knip-suppressions.json)",
+      "Edit(/{{ at }}knip.config.ts)",
+      "Edit(/{{ at }}tsconfig.json)",
+      "Edit(/{{ at }}vite.config.ts)",
+      "Edit(/{{ at }}package.json)",
+      "Edit(/{{ at }}.claude/settings.json)",
+      "Edit(/{{ at }}.claude/settings.local.json)",
+      "Edit(/{{ at }}.claude/hooks/**)",
+      "Edit(/{{ at }}.github/workflows/**)",
+      "Edit(/{{ at }}stylelint.config.mjs)",
+      "Edit(/{{ at }}.size-limit.json)",
+      "Edit(/{{ at }}.mcp.json)",
+      "Edit(/{{ at }}gallery.html)",
+      "Edit(/{{ at }}src/ui/**)",
+      "Edit(/{{ at }}tests/support/**)",
+      "Edit(/{{ at }}tests/*.spec.ts)",
+      "Edit(/{{ at }}tests/pages.ts)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat \"$CLAUDE_PROJECT_DIR/{{ at }}docs/shared-modules.md\" && echo 'UI components (src/ui), reuse before writing markup:' && cd \"$CLAUDE_PROJECT_DIR/{{ at }}src/ui\" && ls [A-Z]*.tsx | grep -v test; \"$CLAUDE_PROJECT_DIR\"/{{ at }}scripts/wiring-check.sh --hooks-installed 2>&1 || true"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/{{ at }}.claude/hooks/require-brief.sh"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/{{ at }}.claude/hooks/format-file.sh"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 600,
+            "command": "\"$CLAUDE_PROJECT_DIR\"/{{ at }}.claude/hooks/lint-changed.sh"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 600,
+            "command": "\"$CLAUDE_PROJECT_DIR\"/{{ at }}.claude/hooks/lint-changed.sh"
+          }
+        ]
+      }
+    ]
+  }
+}
