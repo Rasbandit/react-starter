@@ -1,0 +1,3 @@
+[install]
+# A new release waits 3 days (in seconds) before bun installs it: bad ones are mostly found by then.
+minimumReleaseAge = 259200

@@ -1,0 +1,18 @@
+  - package-ecosystem: bun
+    directory: /{{ '' if repo_subdir == '.' else repo_subdir }}
+    schedule: { interval: weekly }
+    cooldown: { default-days: 3 }
+    commit-message: { prefix: build, include: scope } # build(deps): bump ...
+    groups: { npm: { patterns: ["*"] } }
+    # The template's own packages move with `copier update` and `just setup`: `just deps-check` refuses another version,
+    # so an update of one here would only fail.
+    ignore:
+{%- set dev_raw %}{% include 'template/.config/dev-deps.json' %}{% endset %}
+{%- set run_raw %}{% include 'template/.config/deps.json' %}{% endset %}
+{%- for name, range in ((run_raw | from_json).items() | list) + ((dev_raw | from_json).items() | list) %}
+{%- if range.startswith('^') %}
+      - { dependency-name: "{{ name }}", update-types: ["version-update:semver-major"] }
+{%- else %}
+      - dependency-name: "{{ name }}"
+{%- endif %}
+{%- endfor %}

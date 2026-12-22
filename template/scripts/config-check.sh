@@ -16,6 +16,7 @@
 # - `vite preview` sends no Content-Security-Policy, or one that allows inline or any-host scripts or styles: the
 #   browser checks would pass an app that breaks behind a strict policy;
 # - a route of src/routes.ts has no page in tests/pages.ts, or router code spells a path that belongs in src/routes.ts;
+# - bunfig.toml installs releases younger than 3 days (minimumReleaseAge);
 # - package.json runs Vitest under `bun --bun` (jsdom does not load there), or the app has a
 #   client-side router and vite.config.ts keeps appType "mpa";
 # - a debt list (oxlint-debt.json, .prettierignore, debt.json) names a file `origin/main` does not
@@ -186,6 +187,8 @@ script=$(cat <<'JS'
   for (const f of await list("hidden")) {
     errors.push(`${f} is tracked but .gitignore matches it, so lint, format and knip skip it; untrack it or narrow .gitignore`);
   }
+  const { install = {} } = Bun.TOML.parse(await Bun.file("bunfig.toml").text());
+  if (!(install.minimumReleaseAge >= 259200)) errors.push("bunfig.toml: [install] minimumReleaseAge must be at least 259200 (3 days, in seconds)");
   const debt = await read("oxlint-debt.json");
   if (JSON.stringify(Object.keys(debt)) !== '["overrides"]') errors.push("oxlint-debt.json: only \"overrides\" allowed");
   for (const o of debt.overrides ?? []) {

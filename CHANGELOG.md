@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The template's tools have exact versions, Dependabot leaves them (and the `react-ci.yml` pin) to `copier update`, and bun installs no release younger than 3 days. Before, a new release of a linter could change a project's gates, or make a Dependabot PR that `deps-check` refused. Upgrade: `just setup` adds `bunfig.toml` and sets the versions; an app with its own `bunfig.toml` adds `[install] minimumReleaseAge = 259200` to it. A subfolder app takes the `ignore` list from `.config/root/dependabot.yml`.
 - `TextField` takes `autoCapitalize` and `spellCheck`, for codes and names a phone keyboard would change.
 - UI kit: `Page` (title, lead, back link, actions), `Form` (one submit at a time, the server's error) and `LoadView` with `useLoad` (loading, failed with "Try again", empty, there; late answers are dropped). New projects also get `src/lib/http.ts` (`request()`, with a reader that checks the answer) and `src/lib/storage.ts` (`useStored()`); `.oxlintrc.json` bans `fetch` and `localStorage` elsewhere in `src/`. Upgrade: `just dup` names an app's own copy of these; use the kit's and delete it. Copy the bans and `src/lib/` from the starter if you want them.
 - A page that throws while rendering shows `ErrorScreen` (reload, or the start page) instead of going blank, and `mount(page, { onError })` hands every unhandled error (rendering, event handlers, promises) to one hook. Upgrade: pass `onError` in `src/main.tsx` if the app has an error service.
