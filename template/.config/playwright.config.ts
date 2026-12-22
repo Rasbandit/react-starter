@@ -5,6 +5,8 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "../tests",
   fullyParallel: true,
+  // Playwright's default is half the cores; these tests mostly wait on the browser's own processes, so use them all.
+  workers: "100%",
   forbidOnly: true,
   reporter: "line",
   outputDir: "../node_modules/.playwright",
