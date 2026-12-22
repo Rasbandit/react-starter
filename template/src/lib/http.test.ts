@@ -42,6 +42,25 @@ test("sends a value as JSON and a file as it is", async () => {
 
 test.each([
   ["the JSON error", Response.json({ error: "Sold out." }, { status: 409 }), "Sold out."],
+  [
+    "the message in an error object",
+    Response.json({ error: { code: 7, message: "Closed." } }, { status: 409 }),
+    "Closed.",
+  ],
+  [
+    "the detail of a problem",
+    Response.json({ type: "x", detail: "No stock." }, { status: 409 }),
+    "No stock.",
+  ],
+  [
+    "the status, not a proxy's page",
+    new Response("<html>nginx/1.2</html>", {
+      status: 502,
+      statusText: "Bad Gateway",
+      headers: { "Content-Type": "text/html" },
+    }),
+    "Bad Gateway",
+  ],
   ["plain text", new Response("too big", { status: 413 }), "too big"],
   ["the status", new Response(null, { status: 502, statusText: "Bad Gateway" }), "Bad Gateway"],
   ["the code when there is nothing else", new Response(null, { status: 500 }), "HTTP 500"],

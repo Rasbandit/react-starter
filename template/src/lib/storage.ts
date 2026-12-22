@@ -1,29 +1,38 @@
 // The only user of localStorage (docs/shared-modules.md). What it holds is a hint: a person can clear or edit it.
 import { useCallback, useState } from "react";
 
-function stored<T>(key: string, read: (value: unknown) => T | undefined): T | undefined {
+function stored<T>(key: string, initial: T, read: (value: unknown) => T | undefined): T {
   try {
     const raw = localStorage.getItem(key);
-    return raw === null ? undefined : read(JSON.parse(raw));
+    const value = raw === null ? undefined : read(JSON.parse(raw));
+    if (value !== undefined) {
+      return value;
+    }
   } catch {
     // Blocked storage, or text that is not JSON.
-    return undefined;
   }
+  return initial;
 }
 
 /**
  * A value this browser remembers. `read` checks what was stored and gives undefined when it is not usable; then, and
- * when the browser blocks storage, the page starts from `initial`. No secrets: any script on the page can read it.
+ * when the browser blocks storage, the page starts from `initial`. Call it once per key and pass the value on: a second
+ * caller does not hear of a change. No secrets: any script on the page can read it.
  */
 export function useStored<T>(
   key: string,
   initial: T,
   read: (value: unknown) => T | undefined,
 ): readonly [T, (next: T) => void] {
-  const [value, setValue] = useState<T>(() => stored(key, read) ?? initial);
+  const [held, setHeld] = useState(() => ({ key, value: stored(key, initial, read) }));
+  // Another key is another value: never show, or save, the last one's under it.
+  const now = held.key === key ? held : { key, value: stored(key, initial, read) };
+  if (now !== held) {
+    setHeld(now);
+  }
   const store = useCallback(
     (next: T) => {
-      setValue(next);
+      setHeld({ key, value: next });
       try {
         localStorage.setItem(key, JSON.stringify(next));
       } catch {
@@ -32,5 +41,5 @@ export function useStored<T>(
     },
     [key],
   );
-  return [value, store];
+  return [now.value, store];
 }

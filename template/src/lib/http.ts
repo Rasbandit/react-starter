@@ -33,15 +33,24 @@ function parsed(text: string): unknown {
   }
 }
 
-/** What the server said went wrong: `{ "error": "..." }`, plain text, or the status. */
-function reasonOf(answer: Response, body: unknown): string {
-  if (typeof body === "object" && body !== null && "error" in body) {
-    return String(body.error);
-  }
+/** The reason in an error's body: text, or the first of these names that holds one. */
+function said(body: unknown): string | undefined {
   if (typeof body === "string") {
-    return body;
+    return body.trim() === "" ? undefined : body;
   }
-  return answer.statusText === "" ? `HTTP ${answer.status}` : answer.statusText;
+  if (typeof body !== "object" || body === null) {
+    return undefined;
+  }
+  return ["error", "message", "detail", "title"]
+    .map((name) => said(Reflect.get(body, name)))
+    .find((reason) => reason !== undefined);
+}
+
+/** What the server said went wrong, or the status. A page (a proxy's "502 Bad Gateway" HTML) is not for people to read. */
+function reasonOf(answer: Response, body: unknown): string {
+  const isPage = answer.headers.get("content-type")?.startsWith("text/html") === true;
+  const status = answer.statusText === "" ? `HTTP ${answer.status}` : answer.statusText;
+  return (isPage ? undefined : said(body)) ?? status;
 }
 
 /**

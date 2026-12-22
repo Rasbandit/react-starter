@@ -1,8 +1,13 @@
 import { act, renderHook } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { useStored } from "./storage";
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 const readSize = (value: unknown) => (typeof value === "number" ? value : undefined);
+const readPlan = (value: unknown) => (value === null ? null : undefined);
 const stored = () => renderHook(() => useStored("size", 1, readSize));
 
 test("keeps a value in this browser", () => {
@@ -32,4 +37,23 @@ test("keeps the value for this page when the browser blocks storage", () => {
     result.current[1](5);
   });
   expect(result.current[0]).toBe(5);
+});
+
+test("another key has its own value, never the last one's", () => {
+  localStorage.setItem("b", "7");
+  const { result, rerender } = renderHook(({ key }) => useStored(key, 1, readSize), {
+    initialProps: { key: "a" },
+  });
+  act(() => {
+    result.current[1](3);
+  });
+  rerender({ key: "b" });
+  expect(result.current[0]).toBe(7);
+  expect(localStorage.getItem("b")).toBe("7");
+});
+
+test("remembers null, which is not the same as nothing stored", () => {
+  localStorage.setItem("plan", "null");
+  const { result } = renderHook(() => useStored<string | null>("plan", "basic", readPlan));
+  expect(result.current[0]).toBeNull();
 });
