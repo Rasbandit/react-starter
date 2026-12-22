@@ -260,8 +260,10 @@ sed -i 's|    setupFiles: \[".config/vitest.setup.ts"\],||' vite.config.ts
 fails=0
 for seed in 1 2 3 4; do node_modules/.bin/vitest run src/leaves.test.ts src/sees.test.tsx --maxWorkers=1 --sequence.shuffle.files --sequence.seed="$seed" >"$log" 2>&1 || fails=$((fails + 1)); done
 ((fails)) || die "fixture: without the setup file nothing leaked, so the check above proves nothing"
-rejects 'isolate false needs ".config/vitest.setup.ts"' just config-check
-echo "ok: the setup file keeps test files apart, and config-check refuses isolate: false without it"
+rejects 'test.setupFiles must list ".config/vitest.setup.ts"' just config-check
+sed -i '/isolate: false/d' vite.config.ts
+rejects 'test.setupFiles must list ".config/vitest.setup.ts"' just config-check
+echo "ok: the setup file keeps test files apart, and config-check refuses an app without it"
 reset "$init"
 
 echo "== 6 changed-line coverage"

@@ -11,8 +11,7 @@
 #   no-restricted-* ban: agents read that table to know where such code goes;
 # - oxlint-debt.json holds anything but per-file overrides that turn rules off (just debt);
 # - vite.config.ts leaves src/** out of the coverage report (changed-line coverage reads it), lets
-#   Vitest run tests/ (the Playwright checks), shares a process between test files (isolate: false)
-#   without the setup file that cleans up between them, leaves a page out of the build, or a
+#   Vitest run tests/ (the Playwright checks), lacks the setup file that cleans up between tests and test files, leaves a page out of the build, or a
 #   vitest.config.* replaces it;
 # - a page the build makes is missing from tests/pages.ts (the browser checks would skip it);
 # - `vite preview` sends no Content-Security-Policy, or one that allows inline or any-host scripts or styles: the
@@ -101,8 +100,8 @@ script=$(cat <<'JS'
   let vite = (await import(`${process.cwd()}/vite.config.ts`)).default;
   if (typeof vite === "function") vite = await vite({ command: "serve", mode: "test" });
   const setup = [vite.test?.setupFiles ?? []].flat().map((f) => f.replace(/^\.\//, ""));
-  if (vite.test?.isolate === false && !setup.includes(".config/vitest.setup.ts")) {
-    errors.push('vite.config.ts: test.isolate false needs ".config/vitest.setup.ts" in test.setupFiles (it keeps one test file\'s state out of the next)');
+  if (!setup.includes(".config/vitest.setup.ts")) {
+    errors.push('vite.config.ts: test.setupFiles must list ".config/vitest.setup.ts" (it clears the page after each test, which the tests in src/ui count on, and keeps one file\'s state out of the next)');
   }
   const coverage = vite.test?.coverage ?? {};
   if (!(coverage.include ?? []).includes("src/**")) {
