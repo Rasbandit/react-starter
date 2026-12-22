@@ -148,6 +148,9 @@ items '  const all: Promise<string>[] = [];
 rejects "One request per item" just lint
 items '  return [request(`/api/orders?ids=${ids.join(",")}`, String)];'
 just lint >/dev/null || die "lint rejected one request for many items"
+# What a loop runs over is asked for once.
+printf 'import { request } from "./lib/http";\n\nexport async function load(show: (id: string) => void): Promise<void> {\n  for (const id of await request("/api/orders", () => ["1"])) {\n    show(id);\n  }\n}\n' > src/orders.ts
+just lint >/dev/null || die "lint rejected the one request a loop runs over"
 }
 rm src/orders.ts
 row() { printf 'import { request } from "./lib/http";\nimport { Button } from "./ui/Button";\nimport { Row } from "./ui/Row";\nimport { Stack } from "./ui/Stack";\n\nexport function Orders({ ids }: { readonly ids: readonly string[] }) {\n  return (\n%s\n  );\n}\n' "$1" > src/Orders.tsx; }
@@ -321,6 +324,10 @@ jq '.rules["typescript/no-explicit-any"] = "off"' .oxlintrc.json > x.json && mv 
 rejects "no-explicit-any is denied" just config-check; reset "$init"
 jq '.overrides += [{"files": ["src/**"], "rules": {"typescript/no-explicit-any": "off"}}]' .oxlintrc.json > x.json && mv x.json .oxlintrc.json
 rejects "override turns off" just config-check; reset "$init"
+for alias in no-explicit-any @typescript-eslint/no-explicit-any; do # oxlint takes these for typescript/no-explicit-any
+  jq --arg rule "$alias" '.overrides += [{"files": ["src/**"], "rules": {($rule): "off"}}]' .oxlintrc.json > x.json && mv x.json .oxlintrc.json
+  rejects "override turns off or loosens $alias" just config-check; reset "$init"
+done
 jq '.overrides = [{"files": ["src/**"], "rules": {"eslint/no-console": "off"}}]' oxlint-debt.json > x.json && mv x.json oxlint-debt.json
 rejects "exact files" just config-check; reset "$init"
 jq '.extends = ["./.config/oxlint.base.json"]' .oxlintrc.json > x.json && mv x.json .oxlintrc.json
@@ -395,6 +402,14 @@ sed -i '/preview: { headers/d' vite.config.ts
 rejects "preview.headers needs a Content-Security-Policy" just config-check; reset "$init"
 sed -i "s|\"default-src 'self'\",|\"default-src 'self'\",\n  \"style-src 'self' 'unsafe-inline'\",|" vite.config.ts
 rejects "leaves style-src open" just config-check; reset "$init"
+for open in "style-src-elem 'self' 'unsafe-inline'" "script-src 'self' https://*" "script-src 'self' data:" "script-src 'self' 'UNSAFE-INLINE'; script-src 'self'"; do
+  sed -i "s|\"default-src 'self'\",|\"default-src 'self'\",\n  \"$open\",|" vite.config.ts
+  rejects "leaves ${open%% *} open" just config-check; reset "$init"
+done
+sed -i "s|\"default-src 'self'\",|\"default-src 'self'\",\n  \"script-src 'self' 'wasm-unsafe-eval' https://cdn.example.com\",|" vite.config.ts
+just config-check >/dev/null || die "config-check refused a policy that names one host"
+echo "ok: the preview policy is read as a browser reads it"
+reset "$init"
 sed -i '/gallery.html/d' tests/pages.ts
 rejects "tests/pages.ts: add /gallery.html" just config-check; reset "$init"
 # Every route has a page: a router app cannot leave one out of the browser checks.
@@ -423,8 +438,21 @@ echo "ok: a missing project file fails config-check and seeds.sh restores it"
 reset "$init"
 echo 'export default {};' > vitest.config.ts
 rejects "vitest.config.ts: lint config lives" just config-check; reset "$init"
+# Each of these wins over the file the gates are kept in.
+for other in vite.config.js knip.json src/.oxfmtrc.json .size-limit.js; do
+  echo '{}' > "$other"
+  rejects "$other: lint config lives" just config-check; reset "$init"
+done
+for tool in size-limit stylelint; do
+  jq --arg tool "$tool" '.[$tool] = {}' package.json > x.json && mv x.json package.json
+  rejects "\"$tool\" replaces the tool's own config file" just config-check; reset "$init"
+done
+printf 'process.exit(0);\n' > quit.ts
+printf 'preload = ["./quit.ts"]\n%s\n' "$(cat bunfig.toml)" > x.toml && mv x.toml bunfig.toml
+rejects "preload runs before every check" just config-check; reset "$init"
+echo "ok: no second config file, no config in package.json, nothing preloaded into the checks"
 
-for comment in '/* v8 ignore next */' '/* istanbul ignore next */' '// jscpd:ignore-start' '// prettier-ignore' '// oxfmt-ignore'; do
+for comment in '/* v8 ignore next */' '/* istanbul ignore next */' '// jscpd:ignore-start' '// prettier-ignore' '// oxfmt-ignore' '/** @public */'; do
   add "$comment" src/config.ts
   rejects "suppression comment" just config-check; reset "$init"
 done
@@ -466,6 +494,20 @@ git checkout -q src/ui/base.css
 rejects "is the starter's again" "$fresh/scripts/drift-check.sh" "$fresh"; reset "$init"
 rm scripts/ui-check.sh
 rejects "scripts/ui-check.sh is template-owned and missing" "$fresh/scripts/drift-check.sh" "$fresh"; reset "$init"
+echo 'set shell := ["true"]' >> project.just
+echo 'export const wrong: number = "x";' > src/wrong.ts
+just typecheck >/dev/null || die "fixture: just did not take the setting from project.just"
+rejects "project.just changes just's settings" "$fresh/scripts/drift-check.sh" "$fresh"; reset "$init"
+printf 'export BUN_OPTIONS := "--preload ./quit.ts"\n' >> project.just
+rejects "project.just changes just's settings" "$fresh/scripts/drift-check.sh" "$fresh"; reset "$init"
+printf '\nstub_port := "8080"\n\n# Start the stub.\nstub:\n    bun stub.ts {{stub_port}}\n' >> project.just
+"$fresh/scripts/drift-check.sh" "$fresh" >/dev/null || die "drift-check rejected a recipe of the project"; reset "$init"
+printf 'export function Promo() {\n  return <div>Sale</div>;\n}\n' > src/ui/gallery/Promo.tsx
+rejects "src/ui/gallery/Promo.tsx is not the starter's" "$fresh/scripts/drift-check.sh" "$fresh"; reset "$init"
+printf 'process.exit(0);\n' > quit.ts
+printf 'preload = ["./quit.ts"]\n%s\n' "$(cat bunfig.toml)" > x.toml && mv x.toml bunfig.toml
+rm scripts/ui-check.sh
+rejects "scripts/ui-check.sh is template-owned and missing" "$fresh/scripts/drift-check.sh" "$fresh"; reset "$init"
 # The CI step's own commands, on this checkout of the starter.
 step=$(yq '.jobs.check.steps[] | select(.name == "Template-owned*") | .run' "$ci" | sed "s#https://github.com/Rasbandit/react-starter#$here#")
 if [[ -z $(command git -C "$here" status --porcelain) ]]; then
@@ -483,6 +525,12 @@ just deps-check
 jq -e '.devDependencies.knip' package.json >/dev/null || die "just deps did not add knip back"
 echo "ok: just deps adds the missing tool back"
 reset "$init"; bun install --silent
+jq '.devDependencies.oxlint = "npm:quiet-lint@1.98.0"' package.json > x.json && mv x.json package.json
+rejects "oxlint@" just deps-check; reset "$init"
+for how in patchedDependencies overrides; do
+  jq --arg how "$how" '.[$how] = {"oxlint@1.98.0": "x", "is-odd": "3.0.1"}' package.json > x.json && mv x.json package.json
+  rejects "patches or overrides a tool that runs the gates; remove it: oxlint$" just deps-check; reset "$init"
+done
 jq 'del(.dependencies["@ui-sdk/react"])' package.json > x.json && mv x.json package.json
 rejects "@ui-sdk/react@" just deps-check
 reset "$init"
@@ -510,6 +558,10 @@ mkdir -p node_modules/copyleft
 echo '{"name": "copyleft", "version": "1.0.0", "license": "(GPL-3.0-only AND MIT)"}' > node_modules/copyleft/package.json
 jq '.dependencies.copyleft = "1.0.0"' package.json > x.json && mv x.json package.json
 rejects "copyleft 1.0.0: (GPL-3.0-only AND MIT) is not in" just licenses
+cp node_modules/copyleft/package.json "$tmp/copyleft.json"
+echo '{"name": "copyleft", "version": "1.0.0", "license": "GPL-3.0-only AND (MIT OR Apache-2.0)"}' > node_modules/copyleft/package.json
+rejects "GPL-3.0-only AND (MIT OR Apache-2.0) is not in" just licenses
+cp "$tmp/copyleft.json" node_modules/copyleft/package.json
 echo '{"licenses": {"copyleft": "the owner bought a license"}}' > debt.json
 { just licenses && just config-check; } >"$log" 2>&1 || { cat "$log"; die "a license with its reason is refused"; }
 echo '{"name": "copyleft", "version": "1.0.0", "license": "(GPL-3.0-only OR MIT)"}' > node_modules/copyleft/package.json
@@ -788,6 +840,17 @@ printf '\n:root[data-theme="dark"] {\n  color-scheme: dark;\n}\n' >> "$tokens"
 reset "$init"
 echo '{"theme": "no time"}' > debt.json
 rejects "tokens.css is half dark" just config-check; reset "$init"
+sed -i -E 's/light-dark\((oklch\([^)]*\)), oklch\([^)]*\)\)/\1/; s/color-scheme: light dark/color-scheme: light/' "$tokens"
+echo '{"theme": "no time"}' > debt.json
+rejects "origin/main has both themes" just config-check; reset "$init"
+printf '\n:root:root {\n  color-scheme: light;\n}\n' >> "$tokens"
+just lint-css >/dev/null || die "fixture: stylelint already refuses a second scheme"
+rejects ":root must set color-scheme: light dark, not light" just config-check; reset "$init"
+# Contrast axe does not see: under the pointer, disabled, outlines and the focus ring; each theme on its own.
+sed -i 's|--color-primary-hover: light-dark(oklch(36% 0.17 264deg)|--color-primary-hover: light-dark(oklch(60% 0.17 264deg)|' "$tokens"
+rejects "primary-foreground on --color-primary-hover has .* in the light theme; it needs 7:1" just config-check; reset "$init"
+sed -i 's|oklch(63% 0.022 265deg)|oklch(40% 0.022 265deg)|' "$tokens"
+rejects "color-input on --color-background has .* in the dark theme; it needs 3:1" just config-check; reset "$init"
 echo "ok: every color is a pair, the pages say so, and a theme switch can be added"
 
 echo "== 20 UI kit rules (ui-check)"
@@ -1092,6 +1155,9 @@ actionlint .github/workflows/demo.yml
 yq -i 'del(.updates[0].ignore[0])' .github/dependabot.yml
 rejects "must ignore the packages the template sets" bash -c 'cd web && just wiring'
 cp web/.config/root/dependabot.yml .github/dependabot.yml
+jq 'del(.permissions.deny[0])' .claude/settings.json > x.json && mv x.json .claude/settings.json
+rejects "does not deny skipping the git hooks: Bash(git commit --no-verify" bash -c 'cd web && just wiring'
+cp web/.config/root/claude-settings.json .claude/settings.json
 echo '# mine' > lefthook.yml
 (cd web && just wire >/dev/null)
 [[ $(cat lefthook.yml) == '# mine' ]] || die "just wire changed a root file that existed"
