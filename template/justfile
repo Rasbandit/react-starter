@@ -44,6 +44,10 @@ config-check:
 wiring:
     scripts/wiring-check.sh
 
+# Template-owned files are the starter's, or debt.json says why not. Needs uv and the network; CI runs it.
+drift:
+    scripts/drift-check.sh
+
 # Add the root files a subfolder app needs, from .config/root/. Never changes one that exists.
 wire:
     scripts/wiring-check.sh --write

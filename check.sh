@@ -436,6 +436,45 @@ sed -i '/src\/lib\/storage.ts/d' docs/shared-modules.md
 rejects "needs a row for src/lib/storage.ts" just config-check; reset "$init"
 echo "ok: every kind of ignore comment fails, and the table of shared modules matches the code"
 
+sed -i '0,/"limit": "/s/"limit": "[^"]*"/"limit": "900 kB"/' .size-limit.json
+name=$(jq -r '.[0].name' .size-limit.json)
+rejects "is looser than on origin/main (170 kB -> 900 kB)" just config-check
+jq --arg name "$name" '.limits[$name] = {limit: "900 kB", reason: "a map"}' debt.json > x.json && mv x.json debt.json
+just config-check >/dev/null || die "config-check rejected a looser budget with its reason"
+sed -i '0,/900 kB/s//950 kB/' .size-limit.json
+rejects "170 kB -> 950 kB" just config-check; reset "$init"
+jq '.[1:]' .size-limit.json > x.json && mv x.json .size-limit.json
+rejects "170 kB -> none" just config-check; reset "$init"
+sed -i '0,/"limit": "/s/"limit": "[^"]*"/"limit": "100000 B"/' .size-limit.json
+just config-check >/dev/null || die "config-check rejected a tighter budget"; reset "$init"
+sed -i 's/"minScore": 0.9/"minScore": 0.1/' .config/lighthouserc.json
+rejects 'categories:performance" is looser' just config-check; reset "$init"
+echo "ok: a budget only gets looser with a reason, for exactly that value"
+
+echo "== 11b template-owned files are the starter's"
+fresh=$tmp/fresh
+mkdir -p "$fresh" && git archive "$init" | tar -x -C "$fresh" # what a render gives
+"$fresh/scripts/drift-check.sh" "$fresh" >/dev/null || die "drift-check rejected a clean project"
+add '// mine' src/App.tsx
+"$fresh/scripts/drift-check.sh" "$fresh" >/dev/null || die "drift-check compared a project-owned file"
+add '/* mine */' src/ui/base.css
+rejects "src/ui/base.css is template-owned and differs" "$fresh/scripts/drift-check.sh" "$fresh"
+jq '.drift["src/ui/base.css"] = "our own reset"' debt.json > x.json && mv x.json debt.json
+"$fresh/scripts/drift-check.sh" "$fresh" >/dev/null 2>&1 || die "drift-check rejected a difference with its reason"
+just config-check >/dev/null || die "config-check does not know debt.json's drift"
+git checkout -q src/ui/base.css
+rejects "is the starter's again" "$fresh/scripts/drift-check.sh" "$fresh"; reset "$init"
+rm scripts/ui-check.sh
+rejects "scripts/ui-check.sh is template-owned and missing" "$fresh/scripts/drift-check.sh" "$fresh"; reset "$init"
+# The CI step's own commands, on this checkout of the starter.
+step=$(yq '.jobs.check.steps[] | select(.name == "Template-owned*") | .run' "$ci" | sed "s#https://github.com/Rasbandit/react-starter#$here#")
+if [[ -z $(command git -C "$here" status --porcelain) ]]; then
+  RUNNER_TEMP=$tmp/runner bash -euo pipefail -c "$step" >/dev/null || die "the CI step rejected a clean project"
+  add '# mine' justfile
+  RUNNER_TEMP=$tmp/runner2 rejects "justfile is template-owned" bash -euo pipefail -c "$step"; reset "$init"
+fi
+echo "ok: a changed or missing template-owned file fails unless debt.json says why"
+
 echo "== 12 template tools stay in package.json"
 jq 'del(.devDependencies.knip)' package.json > x.json && mv x.json package.json
 rejects "run 'just deps'" just deps-check

@@ -9,7 +9,7 @@ Needs: bun, Node 22.12+, just, uv, gitleaks, jq, Google Chrome (browser checks a
 Required checks on a new GitHub repo: after the first CI run, `scripts/require-checks.sh OWNER/REPO` (it refuses a repo older than a week or one that already has a ruleset or branch protection; `--dry-run` prints the ruleset). GitHub's free plan has no merge rules for private repos; there the script says so, and whoever merges must look at the checks.
 
 ## Gates
-`just check` runs all of these except secrets, audit and commit subjects; `./check.sh` here proves each one rejects a bad example.
+`just check` runs all of these except secrets, audit, drift and commit subjects; `./check.sh` here proves each one rejects a bad example.
 
 | Gate | Tool | Recipe |
 |---|---|---|
@@ -23,6 +23,7 @@ Required checks on a new GitHub repo: after the first CI run, `scripts/require-c
 | Copy-paste: a copy that `origin/main` lacks fails | jscpd | `just dup` |
 | Project configs do not turn off or loosen what the template's bases turn on; no other lint config or ignore file; no suppression comments (lint, types, coverage, copies, HTML, format); `docs/shared-modules.md` names the modules that exist | `scripts/config-check.sh` | `just config-check` |
 | The template's tools are in `package.json` at the template's versions | `scripts/deps.sh` (`.config/dev-deps.json`) | `just deps-check` / `just deps` |
+| Template-owned files are the starter's, less a reasoned list; no budget is looser than on `origin/main` without a reason | `scripts/drift-check.sh`, in CI; `scripts/config-check.sh` | `just drift` / `just config-check` |
 | Something runs the gates: git hooks installed, CI pinned to the commit the app came from, and in a monorepo the root's lefthook, Dependabot and Claude Code settings | `scripts/wiring-check.sh` | `just wiring` / `just wire` |
 | No one-off UI: raw `div`, `span`, `p`, headings, `a`, `button`, form elements, `className` and `style` are errors outside `src/ui` | oxlint (`react/forbid-*` in `.config/oxlint.base.json`) | `just lint` |
 | CSS reads tokens only (no literal colors, sizes, spacing, fonts, radius, shadows, layers), OKLCH, reduced motion, focus styles, no bare element or class selectors | stylelint (`stylelint.config.mjs`) | `just lint-css` |

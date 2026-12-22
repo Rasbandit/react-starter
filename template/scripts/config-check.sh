@@ -21,6 +21,8 @@
 # - bunfig.toml installs releases younger than 3 days (minimumReleaseAge);
 # - package.json runs Vitest under `bun --bun` (jsdom does not load there), or the app has a
 #   client-side router and vite.config.ts keeps appType "mpa";
+# - a budget of .size-limit.json or .config/lighthouserc.json is looser than on origin/main, or gone, and debt.json's
+#   "limits" does not give the new value and why;
 # - a debt list (oxlint-debt.json, .prettierignore, debt.json) names a file `origin/main` does not
 #   have, a glob, or an entry it does not know: debt is for code that existed before, never new.
 set -euo pipefail
@@ -36,6 +38,9 @@ git ls-files -co --exclude-standard > "$lists/files"
 # Files on origin/main (paths relative to this folder); debt may only name these. None: no debt.
 git ls-tree -r --name-only origin/main > "$lists/old" 2>/dev/null || : > "$lists/old"
 git show origin/main:./src/routes.ts > "$lists/routes" 2>/dev/null || : > "$lists/routes"
+for budgets in .size-limit.json .config/lighthouserc.json; do
+  git show "origin/main:./$budgets" > "$lists/old-$(basename "$budgets")" 2>/dev/null || rm -f "$lists/old-$(basename "$budgets")"
+done
 # Tracked files that .gitignore matches: oxlint, oxfmt and knip skip them, so they skip every gate.
 git ls-files -ci --exclude-standard > "$lists/hidden"
 export LISTS=$lists
@@ -203,6 +208,42 @@ script=$(cat <<'JS'
   for (const f of await list("hidden")) {
     errors.push(`${f} is tracked but .gitignore matches it, so lint, format and knip skip it; untrack it or narrow .gitignore`);
   }
+  // Budgets: { name: { shown, looser(than) } }, compared with origin/main's.
+  const units = { b: 1, kb: 1e3, mb: 1e6, kib: 1024, mib: 1048576 };
+  const bytes = (text) => {
+    const [, n, unit] = /^([\d.]+)\s*([a-z]*)$/i.exec(String(text)) ?? [];
+    return Number(n) * (units[(unit || "b").toLowerCase()] ?? NaN);
+  };
+  const budgets = async (sizes, lighthouse) => {
+    const all = new Map();
+    const read = async (f) => ((await Bun.file(f).exists()) ? await Bun.file(f).json() : undefined);
+    for (const s of (await read(sizes)) ?? []) {
+      const how = JSON.stringify({ ...s, name: undefined, limit: undefined });
+      all.set(s.name, { shown: s.limit, how, looser: (now) => !(bytes(now.shown) <= bytes(s.limit)) || now.how !== how });
+    }
+    for (const [id, a] of Object.entries((await read(lighthouse))?.ci.assert.assertions ?? {})) {
+      const [level, want = {}] = [a].flat();
+      all.set(id, {
+        shown: want.maxNumericValue ?? want.minScore ?? level,
+        level,
+        want,
+        looser: (now) =>
+          now.level !== level || (want.minScore ?? 0) > (now.want.minScore ?? 0) || (want.maxNumericValue ?? Infinity) < (now.want.maxNumericValue ?? Infinity),
+      });
+    }
+    return all;
+  };
+  const allowed = (await Bun.file("debt.json").exists()) ? ((await read("debt.json")).limits ?? {}) : {};
+  const now = await budgets(".size-limit.json", ".config/lighthouserc.json");
+  const before = await budgets(`${process.env.LISTS}/old-.size-limit.json`, `${process.env.LISTS}/old-lighthouserc.json`);
+  for (const [name, was] of before) {
+    const is = now.get(name);
+    if (is && !was.looser(is)) continue;
+    const shown = is?.shown ?? "none";
+    if (allowed[name]?.limit !== shown || !allowed[name]?.reason?.trim()) {
+      errors.push(`the budget "${name}" is looser than on origin/main (${was.shown} -> ${shown}): make the app smaller or faster, or give the reason in debt.json: {"limits": {"${name}": {"limit": ${JSON.stringify(shown)}, "reason": "why"}}}`);
+    }
+  }
   const { install = {} } = Bun.TOML.parse(await Bun.file("bunfig.toml").text());
   if (!(install.minimumReleaseAge >= 259200)) errors.push("bunfig.toml: [install] minimumReleaseAge must be at least 259200 (3 days, in seconds)");
   const debt = await read("oxlint-debt.json");
@@ -222,8 +263,8 @@ script=$(cat <<'JS'
   }
   const extra = Bun.file("debt.json");
   const more = (await extra.exists()) ? await extra.json() : {};
-  const known = { stylelint: 1, ui: 1, pages: 1, audit: 1 };
-  for (const k of Object.keys(more)) if (!known[k]) errors.push(`debt.json: unknown key ${k} (stylelint, ui, pages, audit)`);
+  const known = { stylelint: 1, ui: 1, pages: 1, audit: 1, drift: 1, limits: 1 };
+  for (const k of Object.keys(more)) if (!known[k]) errors.push(`debt.json: unknown key ${k} (stylelint, ui, pages, audit, drift, limits)`);
   const lists = (where, obj, keys, byName = true) => {
     for (const [k, files] of Object.entries(obj ?? {})) {
       if (keys && !keys.includes(k)) errors.push(`debt.json: ${where}.${k} is not one of ${keys.join(", ")}`);
