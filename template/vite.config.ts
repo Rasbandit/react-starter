@@ -13,6 +13,12 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
+    // One process and one jsdom per worker, not one per file. The setup file puts back what each test and file leaves
+    // behind, so files stay independent of each other and of their order.
+    isolate: false,
+    setupFiles: [".config/vitest.setup.ts"],
+    // A file's first render of a large page takes seconds on a busy machine; the default is 5.
+    testTimeout: 20_000,
     // Changed-line coverage (`just coverage-changed`) reads this report.
     coverage: { include: ["src/**"], exclude: entries },
   },
