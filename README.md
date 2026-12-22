@@ -16,11 +16,12 @@ Required checks on a new GitHub repo: after the first CI run, `scripts/require-c
 | Format | oxfmt (`.oxfmtrc.json`), on commit | `just fmt-check` |
 | Strict TypeScript (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, ...) | tsc 7 (`.config/tsconfig.base.json`) | `just typecheck` |
 | Strict lints with type information, warnings as errors, shared-module bans | oxlint + tsgolint (`.config/oxlint.base.json`, `.oxlintrc.json`) | `just lint` |
+| No request per item in a loop or `map`, no lone `Stack` or `Row` inside another, no test ids | oxlint (`.config/oxlint-plugin.ts`) | `just lint` |
 | Tests | Vitest, Testing Library, jsdom | `just test` |
 | Changed-line coverage: 90% of lines changed since `origin/main` ran in a test | `scripts/coverage-changed.sh` on Vitest's lcov | `just coverage-changed` |
 | Unused files, exports, types, dependencies | knip | `just unused` |
 | Copy-paste: a copy that `origin/main` lacks fails | jscpd | `just dup` |
-| Project configs do not turn off or loosen what the template's bases turn on; no other lint config or ignore file; no suppression comments | `scripts/config-check.sh` | `just config-check` |
+| Project configs do not turn off or loosen what the template's bases turn on; no other lint config or ignore file; no suppression comments (lint, types, coverage, copies, HTML, format); `docs/shared-modules.md` names the modules that exist | `scripts/config-check.sh` | `just config-check` |
 | The template's tools are in `package.json` at the template's versions | `scripts/deps.sh` (`.config/dev-deps.json`) | `just deps-check` / `just deps` |
 | Something runs the gates: git hooks installed, CI pinned to the commit the app came from, and in a monorepo the root's lefthook, Dependabot and Claude Code settings | `scripts/wiring-check.sh` | `just wiring` / `just wire` |
 | No one-off UI: raw `div`, `span`, `p`, headings, `a`, `button`, form elements, `className` and `style` are errors outside `src/ui` | oxlint (`react/forbid-*` in `.config/oxlint.base.json`) | `just lint` |

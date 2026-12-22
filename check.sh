@@ -134,6 +134,48 @@ for job in "check check-code" "browser check-browser" "lighthouse check-lighthou
 done
 echo "ok: react-ci.yml runs just check's gates in three jobs"
 
+echo "== 4c the starter's own lint rules"
+# shellcheck disable=SC2016 # TypeScript template strings, not the shell's
+{
+items() { printf 'import { request } from "./lib/http";\n\nexport function load(ids: readonly string[]): Promise<string>[] {\n%s\n}\n' "$1" > src/orders.ts; }
+items '  return ids.map((id) => request(`/api/orders/${id}`, String));'
+rejects "One request per item" just lint
+items '  const all: Promise<string>[] = [];
+  for (const id of ids) {
+    all.push(request(`/api/orders/${id}`, String));
+  }
+  return all;'
+rejects "One request per item" just lint
+items '  return [request(`/api/orders?ids=${ids.join(",")}`, String)];'
+just lint >/dev/null || die "lint rejected one request for many items"
+}
+rm src/orders.ts
+row() { printf 'import { request } from "./lib/http";\nimport { Button } from "./ui/Button";\nimport { Row } from "./ui/Row";\nimport { Stack } from "./ui/Stack";\n\nexport function Orders({ ids }: { readonly ids: readonly string[] }) {\n  return (\n%s\n  );\n}\n' "$1" > src/Orders.tsx; }
+# A handler made for each item sends one request when a person clicks.
+row '    <Stack>
+      <Row>
+        {ids.map((id) => (
+          <Button key={id} onClick={() => void request(id, String)}>
+            {id}
+          </Button>
+        ))}
+      </Row>
+      <Button>All</Button>
+    </Stack>'
+{ just lint || true; } >"$log" 2>&1
+grep -q "kit(" "$log" && { cat "$log"; die "the starter's lint rules reject a click handler per item, or two blocks in a Stack"; }
+row '    <Stack gap="md">
+      <Row>
+        <Button onClick={() => void request(ids.join(), String)}>All</Button>
+      </Row>
+    </Stack>'
+rejects "This Stack lays out one Row" just lint
+reset "$init"
+sed -i 's/screen.getByRole("main")/screen.getByTestId("main")/' src/ui/mount.test.tsx
+rejects "Find it the way a person does" just lint
+reset "$init"
+echo "ok: no request per item, no lone Row in a Stack, no test ids; a click handler per item is fine"
+
 echo "== 5 tests"
 sed -i 's/toBe("demo")/toBe("other")/' src/App.test.tsx
 rejects "1 failed" just test; reset "$init"
@@ -381,6 +423,18 @@ echo "ok: a missing project file fails config-check and seeds.sh restores it"
 reset "$init"
 echo 'export default {};' > vitest.config.ts
 rejects "vitest.config.ts: lint config lives" just config-check; reset "$init"
+
+for comment in '/* v8 ignore next */' '/* istanbul ignore next */' '// jscpd:ignore-start' '// prettier-ignore' '// oxfmt-ignore'; do
+  add "$comment" src/config.ts
+  rejects "suppression comment" just config-check; reset "$init"
+done
+add '<!-- [html-validate-disable-next no-inline-style] -->' index.html
+rejects "suppression comment" just config-check; reset "$init"
+add "| Money | \`src/lib/money.ts\` | review |" docs/shared-modules.md
+rejects "names src/lib/money.ts, which does not exist" just config-check; reset "$init"
+sed -i '/src\/lib\/storage.ts/d' docs/shared-modules.md
+rejects "needs a row for src/lib/storage.ts" just config-check; reset "$init"
+echo "ok: every kind of ignore comment fails, and the table of shared modules matches the code"
 
 echo "== 12 template tools stay in package.json"
 jq 'del(.devDependencies.knip)' package.json > x.json && mv x.json package.json

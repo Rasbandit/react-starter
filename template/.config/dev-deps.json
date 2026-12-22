@@ -2,6 +2,7 @@
   "@axe-core/playwright": "4.14.1",
   "@double-great/stylelint-a11y": "3.8.4",
   "@lhci/cli": "0.18.0",
+  "@oxlint/plugins": "1.98.0",
   "@playwright/test": "1.66.1",
   "@projectwallace/stylelint-plugin": "1.1.1",
   "@size-limit/file": "14.3.0",

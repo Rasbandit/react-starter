@@ -6,7 +6,9 @@
 # - another lint config or ignore file exists (a nested .oxlintrc.json, .eslintignore, a
 #   .stylelintrc, a second stylelint.config.*, ...);
 # - a source file holds a suppression comment (oxlint-disable, eslint-disable, @ts-ignore,
-#   stylelint-disable, ...);
+#   stylelint-disable, coverage and copy-paste ignores, html-validate-disable, prettier-ignore, ...);
+# - docs/shared-modules.md names a module that does not exist, or leaves out one that .oxlintrc.json excuses from a
+#   no-restricted-* ban: agents read that table to know where such code goes;
 # - oxlint-debt.json holds anything but per-file overrides that turn rules off (just debt);
 # - vite.config.ts leaves src/** out of the coverage report (changed-line coverage reads it), lets
 #   Vitest run tests/ (the Playwright checks), shares a process between test files (isolate: false)
@@ -29,8 +31,8 @@ lists=node_modules/.config-check
 mkdir -p "$lists"
 git ls-files -co --exclude-standard > "$lists/files"
 { grep -E '(^|/)(vitest\.config\.[cm]?[jt]s|\.eslintignore|\.oxlintignore|\.oxlintrc\.jsonc?|oxlint\.config\.[cm]?[jt]s|\.stylelintrc(\.[a-z]+)?|\.stylelintignore|stylelint\.config\.[cm]?[jt]s)$' "$lists/files" | grep -vxE '\.oxlintrc\.json|stylelint\.config\.mjs' || true; } > "$lists/stray"
-{ grep -E '\.([cm]?[jt]sx?|css)$' "$lists/files" | while read -r f; do [[ -f $f ]] && echo "$f"; done \
-  | xargs -r grep -nE '(eslint|oxlint|stylelint)-disable|@ts-(ignore|nocheck|expect-error)' || true; } > "$lists/suppressed"
+{ grep -E '\.([cm]?[jt]sx?|css|html)$' "$lists/files" | while read -r f; do [[ -f $f ]] && echo "$f"; done \
+  | xargs -r grep -nE '(eslint|oxlint|stylelint)-disable|@ts-(ignore|nocheck|expect-error)|(v8|c8|istanbul|node:coverage) (ignore|disable)|jscpd:ignore|html-validate-(disable|ignore)|(prettier|oxfmt)-ignore' || true; } > "$lists/suppressed"
 # Files on origin/main (paths relative to this folder); debt may only name these. None: no debt.
 git ls-tree -r --name-only origin/main > "$lists/old" 2>/dev/null || : > "$lists/old"
 git show origin/main:./src/routes.ts > "$lists/routes" 2>/dev/null || : > "$lists/routes"
@@ -139,6 +141,20 @@ script=$(cat <<'JS'
     if (!/from ["'](react-router|react-router-dom|wouter)["']/.test(text)) continue;
     for (const [, a, b] of text.matchAll(/<Route\b[^>]*?\bpath=\{?["'`]([^"'`]+)|\bpath:\s*["'`]([^"'`]+)/g)) {
       if ((a ?? b) !== "*") errors.push(`${f}: route path "${a ?? b}" is spelled here; list it in src/routes.ts and take it from there (the browser checks read that list)`);
+    }
+  }
+  const table = await Bun.file("docs/shared-modules.md").text();
+  const rows = [...table.matchAll(/`(src\/[\w./-]+)`/g)].map(([, p]) => p);
+  const files = await list("files");
+  for (const p of rows) {
+    if (!files.some((f) => f === p || f.startsWith(p.endsWith("/") ? p : `${p}/`))) {
+      errors.push(`docs/shared-modules.md names ${p}, which does not exist`);
+    }
+  }
+  for (const o of (await read(".oxlintrc.json")).overrides ?? []) {
+    if (!Object.entries(o.rules ?? {}).some(([k, v]) => /no-restricted-/.test(k) && [v].flat()[0] === "off")) continue;
+    for (const f of (o.files ?? []).filter((p) => /^src\/[^*]+$/.test(p) && !/\.test\./.test(p))) {
+      if (!rows.includes(f)) errors.push(`docs/shared-modules.md needs a row for ${f}: .oxlintrc.json lets only that file do what it bans elsewhere`);
     }
   }
   for (const f of coverage.exclude ?? []) {
