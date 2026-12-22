@@ -119,7 +119,7 @@ add $'export async function load(): Promise<Response> {\n  return await globalTh
 rejects "Ask a server through request()" just lint; reset "$init"
 add $'export const size = localStorage.getItem("size");' src/orders.ts
 rejects "useStored() in src/lib/storage.ts" just lint; reset "$init"
-add $'import { request } from "./lib/http";\n\nexport async function load(): Promise<string> {\n  return request("/api/orders", String);\n}' src/orders.ts
+add $'import { request } from "./lib/http";\n\nexport function load(): Promise<string> {\n  return request("/api/orders", String);\n}' src/orders.ts
 just lint >/dev/null || die "lint rejected a request through src/lib/http.ts"
 echo "ok: fetch and localStorage only in their modules"
 reset "$init"
