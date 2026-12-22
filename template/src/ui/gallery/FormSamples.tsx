@@ -42,6 +42,7 @@ export function FormSamples() {
       />
       <TextField label="Message" name="message" type="multiline" maxLength={2000} />
       <TextField label="Room code" name="code" disabled defaultValue="K7Q2" />
+      <TextField label="Invite code" name="invite" autoCapitalize="characters" spellCheck={false} />
       <OtherFields />
       <SuggestionFields />
     </Stack>

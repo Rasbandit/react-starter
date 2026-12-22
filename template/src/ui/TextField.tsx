@@ -18,6 +18,10 @@ interface ControlProps {
   readonly autoComplete?: string;
   readonly placeholder?: string;
   readonly maxLength?: number;
+  /** For text that is not words (a code): "characters" asks a phone keyboard for capitals. */
+  readonly autoCapitalize?: "off" | "sentences" | "words" | "characters";
+  /** False stops spell checking and a phone's autocorrect from changing what was typed. */
+  readonly spellCheck?: boolean;
   readonly defaultValue?: string;
   /** With onValueChange, the field is controlled: it shows this value. */
   readonly value?: string;
