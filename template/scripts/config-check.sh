@@ -263,8 +263,8 @@ script=$(cat <<'JS'
   }
   const extra = Bun.file("debt.json");
   const more = (await extra.exists()) ? await extra.json() : {};
-  const known = { stylelint: 1, ui: 1, pages: 1, audit: 1, drift: 1, limits: 1, theme: 1 };
-  for (const k of Object.keys(more)) if (!known[k]) errors.push(`debt.json: unknown key ${k} (stylelint, ui, pages, audit, drift, limits, theme)`);
+  const known = { stylelint: 1, ui: 1, pages: 1, audit: 1, drift: 1, limits: 1, theme: 1, licenses: 1 };
+  for (const k of Object.keys(more)) if (!known[k]) errors.push(`debt.json: unknown key ${k} (stylelint, ui, pages, audit, drift, limits, theme, licenses)`);
   const lists = (where, obj, keys, byName = true) => {
     for (const [k, files] of Object.entries(obj ?? {})) {
       if (keys && !keys.includes(k)) errors.push(`debt.json: ${where}.${k} is not one of ${keys.join(", ")}`);

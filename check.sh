@@ -501,6 +501,22 @@ sed -i 's/^minimumReleaseAge.*/minimumReleaseAge = 999999999/' bunfig.toml
 rejects "minimum-release-age" bun add is-number@7.0.0 --no-cache
 reset "$init"; bun install --silent
 
+echo "== 12a licenses of shipped packages"
+just licenses
+just build >/dev/null 2>&1
+{ grep -q "^react 19" dist/third-party-notices.txt && grep -q "Permission is hereby granted" dist/third-party-notices.txt; } || die "the build wrote no license notices"
+grep -q "^vite " dist/third-party-notices.txt && die "the notices list a tool that is not shipped"
+mkdir -p node_modules/copyleft
+echo '{"name": "copyleft", "version": "1.0.0", "license": "(GPL-3.0-only AND MIT)"}' > node_modules/copyleft/package.json
+jq '.dependencies.copyleft = "1.0.0"' package.json > x.json && mv x.json package.json
+rejects "copyleft 1.0.0: (GPL-3.0-only AND MIT) is not in" just licenses
+echo '{"licenses": {"copyleft": "the owner bought a license"}}' > debt.json
+{ just licenses && just config-check; } >"$log" 2>&1 || { cat "$log"; die "a license with its reason is refused"; }
+echo '{"name": "copyleft", "version": "1.0.0", "license": "(GPL-3.0-only OR MIT)"}' > node_modules/copyleft/package.json
+rejects "licenses.copyleft is not needed any more" just licenses
+rm -r node_modules/copyleft; reset "$init"
+echo "ok: only listed licenses ship, and the build carries their notices"
+
 echo "== 12b something runs the gates: hooks, CI, and the root files of a subfolder app"
 just wiring
 [[ ! -e .git/hooks/pre-commit ]] || rm .git/hooks/pre-commit

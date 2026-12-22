@@ -20,7 +20,7 @@ setup-repo *args:
 check: check-code check-browser check-lighthouse
 
 # CI runs `check-code`, `check-browser` and `check-lighthouse` as three parallel jobs (the starter's react-ci.yml).
-check-code: deps-check config-check wiring fmt-check typecheck lint lint-css ui-check test coverage-changed unused dup
+check-code: deps-check licenses config-check wiring fmt-check typecheck lint lint-css ui-check test coverage-changed unused dup
 
 check-browser: build size browser
 
@@ -33,6 +33,10 @@ deps:
 
 deps-check:
     scripts/deps.sh --check
+
+# The packages the app ships have licenses that only ask for a notice (`just build` writes the notices).
+licenses:
+    scripts/licenses.sh
 
 # Project configs still extend the template's strict bases, and the project files the template needs exist.
 config-check:
@@ -96,6 +100,7 @@ dup:
 
 build:
     vite build
+    scripts/licenses.sh --notices dist/third-party-notices.txt
 
 # Bundle size budget of the built app (.size-limit.json). Run `just build` first.
 size:

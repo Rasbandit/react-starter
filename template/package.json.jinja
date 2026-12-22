@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && scripts/licenses.sh --notices dist/third-party-notices.txt",
     "preview": "vite preview"
   },
   "dependencies": {% filter indent(2) | trim %}{% include 'template/.config/deps.json' %}{% endfilter %},
