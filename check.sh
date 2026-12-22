@@ -118,6 +118,7 @@ rejects "1 failed" just test; reset "$init"
 
 echo "== 5b test files share a process and a page, yet none sees what another left behind"
 cat > src/leaves.test.ts <<'TS'
+import { configure, getConfig } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { notify } from "./ui/notify";
 import { seen } from "./state";
@@ -132,15 +133,28 @@ test("leaves everything behind", () => {
   Object.assign(globalThis, { leaked: 1, fetch: () => "fake" });
   Element.prototype.scrollIntoView = () => undefined;
   Object.defineProperty(navigator, "clipboard", { value: "fake", configurable: true });
+  document.cookie = "left=1";
   expect(seen).toEqual(["first"]);
 });
 test("a test finds the page as the first one did", () => {
   expect(document.body.textContent).toBe("");
   expect(localStorage).toHaveLength(0);
+  expect(document.cookie).toBe("");
+});
+test("replaces classes, language objects, a window value and Testing Library's settings", () => {
+  Object.assign(HTMLDialogElement.prototype, { showModal: () => "fake" });
+  Object.assign(Storage.prototype, { getItem: () => "fake" });
+  Object.assign(URL, { createObjectURL: () => "fake" });
+  Object.assign(console, { error: () => "fake" });
+  Math.random = () => 2;
+  Date.now = () => 2;
+  window.innerWidth = 2;
+  configure({ asyncUtilTimeout: 2 });
+  expect(getConfig().asyncUtilTimeout).toBe(2);
 });
 TS
 cat > src/sees.test.tsx <<'TS'
-import { render } from "@testing-library/react";
+import { getConfig, render } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { seen } from "./state";
 import { Toasts } from "./ui/Toasts";
@@ -156,6 +170,20 @@ test("sees nothing of it", () => {
   expect(String(fetch)).not.toContain("fake");
   expect("clipboard" in navigator).toBe(false);
   expect("scrollIntoView" in Element.prototype).toBe(false);
+});
+test.each([
+  ["a class's prototype", () => String(Reflect.get(HTMLDialogElement.prototype, "showModal"))],
+  ["storage", () => String(localStorage.getItem("absent"))],
+  ["a class's static", () => String(Reflect.get(URL, "createObjectURL"))],
+  ["the console", () => String(console.error)],
+])("sees no stub of %s", (_what, read) => {
+  expect(read()).not.toContain("fake");
+});
+test("sees the real clock, chance, window and settings", () => {
+  expect(Math.random()).toBeLessThan(1);
+  expect(Date.now()).toBeGreaterThan(2);
+  expect(window.innerWidth).toBeGreaterThan(2);
+  expect(getConfig().asyncUtilTimeout).toBeGreaterThan(2);
 });
 TS
 echo 'export const seen: string[] = [];' > src/state.ts

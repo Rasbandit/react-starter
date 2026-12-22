@@ -2,7 +2,8 @@
 import { cleanup, configure, getConfig } from "@testing-library/react";
 import { toast } from "@ui-sdk/react/toast";
 
-const { getElementError } = getConfig();
+const settings = { ...getConfig() };
+const { getElementError } = settings;
 const start = location.href;
 
 // While `findBy*` and `waitFor` poll, every try that finds nothing throws, and Testing Library prints the whole page into
@@ -32,5 +33,14 @@ export function reset(): void {
   }
   localStorage.clear();
   sessionStorage.clear();
+  for (const cookie of document.cookie.split("; ")) {
+    document.cookie = `${cookie.split("=", 1).join("")}=; max-age=0; path=/`;
+  }
   history.replaceState(null, "", start);
+}
+
+/** After a file: the page once more, now that a stubbed `localStorage` or `document` is real again, and the settings. */
+export function leave(): void {
+  reset();
+  configure(settings);
 }
