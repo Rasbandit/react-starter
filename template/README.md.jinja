@@ -17,7 +17,11 @@ This app lives in `{{ repo_subdir }}/`. Three files at the repo root wire it in 
   ```yaml
   {{ project_name }}:
     uses: {{ starter_repo }}/.github/workflows/react-ci.yml@{{ _copier_conf.vcs_ref_hash }}
-    with: { working-directory: {{ repo_subdir }} }
+    with:
+      working-directory: {{ repo_subdir }}
+      # Runner labels as JSON per class; unset means ubuntu-latest, fork pull requests always use it.
+      runs-on-heavy: {% raw %}${{ vars.RUNNER_HEAVY }}{% endraw %}
+      runs-on-light: {% raw %}${{ vars.RUNNER_LIGHT }}{% endraw %}
   ```
 - `.github/dependabot.yml`: a `bun` entry with `directory: /{{ repo_subdir }}`.
 

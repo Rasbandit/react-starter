@@ -50,7 +50,7 @@ ruleset=$(jq -n --arg job "$job" '{
     type: "required_status_checks",
     parameters: {
       strict_required_status_checks_policy: false,
-      required_status_checks: [("check", "commits", "secrets") | { context: "\($job) / \(.)", integration_id: 15368 }]
+      required_status_checks: [("check", "browser", "lighthouse", "commits", "secrets") | { context: "\($job) / \(.)", integration_id: 15368 }]
     }
   }]
 }')

@@ -10,6 +10,11 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag2aaa", "wcag21a", "wcag21aa", "wcag22aa"
 
 async function violations(page: Page, off: readonly string[]): Promise<string[]> {
   const { violations: found } = await new AxeBuilder({ page })
+    // Only violations are read, so axe need not describe every element that passed.
+    .options({ resultTypes: ["violations"] })
+    // axe can finish its report in a second, blank tab, which takes three times as long. Only a page with frames needs
+    // it: without it axe skips frames from other sites.
+    .setLegacyMode(page.frames().length === 1)
     .withTags(TAGS)
     .disableRules([...off])
     .analyze();
@@ -65,6 +70,7 @@ for (const { path } of PAGES) {
     });
     await page.goto(path);
     await page.waitForLoadState("networkidle");
+    await animationsDone(page);
     // One axe run per popup: a page with many needs longer than Playwright's 30 s.
     test.setTimeout(30_000 + (await page.locator(POPUPS).count()) * 10_000);
     expect(await violations(page, off), "axe (closed)").toEqual([]);

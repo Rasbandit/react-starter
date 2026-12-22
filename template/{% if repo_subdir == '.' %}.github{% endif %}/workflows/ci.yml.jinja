@@ -13,3 +13,9 @@ permissions:
 jobs:
   react:
     uses: {{ starter_repo }}/.github/workflows/react-ci.yml@{{ _copier_conf.vcs_ref_hash }}
+    with:
+      # Runner labels as JSON, one repository variable per class: RUNNER_HEAVY for the jobs
+      # that build, test or run browsers (e.g. '["self-hosted","heavy"]'), RUNNER_LIGHT for the
+      # rest. Unset means ubuntu-latest. Pull requests from forks always run on ubuntu-latest.
+      runs-on-heavy: {% raw %}${{ vars.RUNNER_HEAVY }}{% endraw %}
+      runs-on-light: {% raw %}${{ vars.RUNNER_LIGHT }}{% endraw %}

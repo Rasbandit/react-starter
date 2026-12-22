@@ -9,8 +9,11 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  # Every gate, each shown to reject a bad example and accept a clean one.
+  # Every gate, each shown to reject a bad example and accept a clean one, in check.sh's two halves.
   gates:
+    strategy:
+      fail-fast: false
+      matrix: { part: [source, browser] }
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -28,7 +31,7 @@ jobs:
           curl -sSfLo gl.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz && echo "79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e  gl.tgz" | sha256sum -c - && sudo tar -xzf gl.tgz -C /usr/local/bin gitleaks
           npm install -g lefthook@2
       - run: git config --global user.email ci@example.com && git config --global user.name ci
-      - run: ./check.sh
+      - run: ./check.sh ${{ matrix.part }}
   # The reusable workflow, end to end on a rendered project.
   reusable:
     uses: ./.github/workflows/react-ci.yml

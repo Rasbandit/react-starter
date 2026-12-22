@@ -2,7 +2,12 @@
 # Renders the template into a temp dir and runs every gate there. Each gate is shown to accept
 # the clean project and to reject a bad example. Needs network for `bun install` (cached after the
 # first run). Each run's temp dir holds two installed apps (about 15k files); KEEP=1 keeps it.
+# Usage: ./check.sh [source|browser]   one half only: `browser` proves the gates that need Chrome and the built app,
+# `source` all others. CI runs the halves side by side (.github/workflows/ci.yml); no argument runs both.
 set -euo pipefail
+part=${1:-all}
+case $part in all | source | browser) ;; *) echo "usage: ./check.sh [source|browser]" >&2; exit 2 ;; esac
+runs() { [[ $part == all || $part == "$1" ]]; }
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 [[ -n ${KEEP:-} ]] || trap 'rm -rf "$tmp"' EXIT
@@ -13,6 +18,24 @@ jq -e . "$here"/.claude-plugin/marketplace.json "$here"/plugin/.claude-plugin/pl
 die() { echo "FAIL: $*" >&2; exit 1; }
 # typos (the rust-starter's spell check, often at a monorepo's root) reads "styl" as a typo.
 grep -rnw 'styl' "$here"/template && die "template spells 'styl', which typos flags at a monorepo root"
+# Every reusable job has a runner class: heavy (check builds and runs browsers) or light. A job
+# with no class is a bug: it ignores the project's runners.
+ci="$here/.github/workflows/react-ci.yml"
+for job in $(yq '.jobs | keys | .[]' "$ci"); do
+  case $job in check | browser | lighthouse) class=heavy ;; *) class=light ;; esac
+  # Not head.repo.fork: head.repo is null once the fork is deleted, and null would pick our runners.
+  [[ $(yq "explode(.) | .jobs.$job.runs-on" "$ci") == "\${{ github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || fromJSON(inputs.runs-on-$class || '\"ubuntu-latest\"') }}" ]] \
+    || die "react-ci.yml job $job does not take its runner from inputs.runs-on-$class with the fork guard"
+done
+echo "ok: react-ci.yml check, browser and lighthouse run on inputs.runs-on-heavy, the rest on inputs.runs-on-light, forks on ubuntu-latest"
+# Public and network-neutral: a project's CI profile (runners, mirrors, caches) lives in the
+# project and reaches these workflows only as inputs. No LAN address or LAN_* variable here.
+lan=$(git -C "$here" ls-files -z | grep -zv -e '\.md$' -e '^check\.sh$' | (cd "$here" && xargs -0 grep -nIE '10\.0\.20\.[0-9]|(^|[^A-Za-z0-9_])LAN_[A-Z]' --)) \
+  && die "LAN addresses or LAN_* variables in the starter: $lan"
+echo "ok: no LAN address or LAN_* variable in the starter"
+# One name per runner class in every project and starter: RUNNER_HEAVY and RUNNER_LIGHT.
+old=$(git -C "$here" grep -nE 'RUNNER_LABELS_(HEAVY|LIGHT)' -- . ':!CHANGELOG.md' ':!check.sh') && die "the runner variables are RUNNER_HEAVY and RUNNER_LIGHT: $old"
+echo "ok: runner classes come from RUNNER_HEAVY and RUNNER_LIGHT only"
 unpinned() { grep -HnE '^\s*(- )?uses:' "$@" | grep -vE 'uses: \./|@[0-9a-f]{40}( |$)'; }
 git() { command git -c commit.gpgsign=false "$@"; }
 render() { # render DEST [copier -d args]
@@ -22,6 +45,10 @@ render() { # render DEST [copier -d args]
 
 render "$out"
 cd "$out"
+{ grep -qF "runs-on-heavy: \${{ vars.RUNNER_HEAVY }}" .github/workflows/ci.yml \
+  && grep -qF "runs-on-light: \${{ vars.RUNNER_LIGHT }}" .github/workflows/ci.yml; } \
+  || die "the rendered ci.yml does not pass the runners from RUNNER_HEAVY and RUNNER_LIGHT"
+actionlint .github/workflows/ci.yml
 git init -q -b main
 bun install --silent
 git add -A && LEFTHOOK=0 git commit -qm "feat: init"
@@ -37,8 +64,10 @@ rejects() { # rejects WHY CMD...: CMD must fail on the bad example, saying WHY (
 }
 add() { printf '%s\n' "$1" >> "$2"; }
 init=$(git rev-parse HEAD)
+git update-ref refs/remotes/origin/main HEAD
 dupe=$'export function total(xs: number[]): number {\n  let t = 0;\n  for (const x of xs) {\n    t += x * 2 + 1;\n  }\n  if (t > 100) {\n    t -= 7;\n  }\n  let u = 3;\n  for (const x of xs) {\n    u = u * 31 + x;\n  }\n  return t + u;\n}'
 
+if runs source; then
 echo "== workflows: every action and the shared workflow pinned to a commit SHA"
 unpinned "$here"/.github/workflows/*.yml .github/workflows/*.yml && die "unpinned action"
 printf '    steps:\n      - uses: oven-sh/setup-bun@v2\n' > "$log.yml"
@@ -48,7 +77,6 @@ jq -e '.permissions.deny | index("Bash(LEFTHOOK=0 *)") and index("Bash(git -c co
   || die "hook bypasses are not denied"
 
 echo "== clean project passes every gate"
-git update-ref refs/remotes/origin/main HEAD
 just check
 just secrets
 left=$(git status --porcelain)
@@ -74,9 +102,100 @@ echo "== 4 shared-module ban (settings only in src/config.ts)"
 add 'export const name = import.meta.env.VITE_APP_NAME;' src/App.tsx
 rejects "restricted" just lint; reset "$init"
 
+echo "== 4b CI's jobs together run every gate of just check"
+gates() { just --dry-run "$@" 2>&1 | sort -u; }
+[[ $(gates check) == "$(gates check-code check-browser check-lighthouse)" ]] || die "just check runs a gate that no CI job runs"
+for job in "check check-code" "browser check-browser" "lighthouse check-lighthouse"; do
+  read -r name recipe <<< "$job"
+  steps=$(yq "explode(.) | .jobs.$name.steps[].run" "$ci")
+  grep -qx "just $recipe" <<< "$steps" || die "react-ci.yml job $name does not run just $recipe"
+done
+echo "ok: react-ci.yml runs just check's gates in three jobs"
+
 echo "== 5 tests"
 sed -i 's/toBe("demo")/toBe("other")/' src/App.test.tsx
 rejects "1 failed" just test; reset "$init"
+
+echo "== 5b test files share a process and a page, yet none sees what another left behind"
+cat > src/leaves.test.ts <<'TS'
+import { configure, getConfig } from "@testing-library/react";
+import { expect, test } from "vitest";
+import { notify } from "./ui/notify";
+import { seen } from "./state";
+
+test("leaves everything behind", () => {
+  seen.push("first");
+  document.body.append("left");
+  document.documentElement.dataset["theme"] = "dark";
+  localStorage.setItem("k", "v");
+  history.pushState(null, "", "/elsewhere");
+  notify("still here");
+  Object.assign(globalThis, { leaked: 1, fetch: () => "fake" });
+  Element.prototype.scrollIntoView = () => undefined;
+  Object.defineProperty(navigator, "clipboard", { value: "fake", configurable: true });
+  document.cookie = "left=1";
+  expect(seen).toEqual(["first"]);
+});
+test("a test finds the page as the first one did", () => {
+  expect(document.body.textContent).toBe("");
+  expect(localStorage).toHaveLength(0);
+  expect(document.cookie).toBe("");
+});
+test("replaces classes, language objects, a window value and Testing Library's settings", () => {
+  Object.assign(HTMLDialogElement.prototype, { showModal: () => "fake" });
+  Object.assign(Storage.prototype, { getItem: () => "fake" });
+  Object.assign(URL, { createObjectURL: () => "fake" });
+  Object.assign(console, { error: () => "fake" });
+  Math.random = () => 2;
+  Date.now = () => 2;
+  window.innerWidth = 2;
+  configure({ asyncUtilTimeout: 2 });
+  expect(getConfig().asyncUtilTimeout).toBe(2);
+});
+TS
+cat > src/sees.test.tsx <<'TS'
+import { getConfig, render } from "@testing-library/react";
+import { expect, test } from "vitest";
+import { seen } from "./state";
+import { Toasts } from "./ui/Toasts";
+
+test("sees nothing of it", () => {
+  render(<Toasts />);
+  expect(seen).toEqual([]);
+  expect(document.body.textContent).not.toContain("left");
+  expect(document.body.textContent).not.toContain("still here");
+  expect(document.documentElement.dataset["theme"]).toBeUndefined();
+  expect(location.pathname).toBe("/");
+  expect("leaked" in globalThis).toBe(false);
+  expect(String(fetch)).not.toContain("fake");
+  expect("clipboard" in navigator).toBe(false);
+  expect("scrollIntoView" in Element.prototype).toBe(false);
+});
+test.each([
+  ["a class's prototype", () => String(Reflect.get(HTMLDialogElement.prototype, "showModal"))],
+  ["storage", () => String(localStorage.getItem("absent"))],
+  ["a class's static", () => String(Reflect.get(URL, "createObjectURL"))],
+  ["the console", () => String(console.error)],
+])("sees no stub of %s", (_what, read) => {
+  expect(read()).not.toContain("fake");
+});
+test("sees the real clock, chance, window and settings", () => {
+  expect(Math.random()).toBeLessThan(1);
+  expect(Date.now()).toBeGreaterThan(2);
+  expect(window.innerWidth).toBeGreaterThan(2);
+  expect(getConfig().asyncUtilTimeout).toBeGreaterThan(2);
+});
+TS
+echo 'export const seen: string[] = [];' > src/state.ts
+# One worker, so both files run in one process; the seeds cover both orders.
+for seed in 1 2 3 4; do vitest_run=(node_modules/.bin/vitest run src/leaves.test.ts src/sees.test.tsx --maxWorkers=1 --sequence.shuffle.files --sequence.seed="$seed"); "${vitest_run[@]}" >"$log" 2>&1 || { cat "$log"; die "a test file sees what another left behind (seed $seed)"; }; done
+sed -i 's|    setupFiles: \[".config/vitest.setup.ts"\],||' vite.config.ts
+fails=0
+for seed in 1 2 3 4; do node_modules/.bin/vitest run src/leaves.test.ts src/sees.test.tsx --maxWorkers=1 --sequence.shuffle.files --sequence.seed="$seed" >"$log" 2>&1 || fails=$((fails + 1)); done
+((fails)) || die "fixture: without the setup file nothing leaked, so the check above proves nothing"
+rejects 'isolate false needs ".config/vitest.setup.ts"' just config-check
+echo "ok: the setup file keeps test files apart, and config-check refuses isolate: false without it"
+reset "$init"
 
 echo "== 6 changed-line coverage"
 add $'export function double(n: number): number {\n  return n * 2;\n}' src/math.ts
@@ -479,6 +598,8 @@ rejects "styles/x.css: CSS lives in src/ui" just ui-check; reset "$init"
 add $'import sheet from "../styles/x.css?inline";\nexport const css = sheet;' src/promo.ts
 rejects "only src/ui imports stylesheets" just ui-check; reset "$init"
 
+fi
+if runs browser; then
 echo "== 21 bundle size budget"
 just build >/dev/null 2>&1
 just size >/dev/null
@@ -488,38 +609,43 @@ just build >/dev/null 2>&1
 rejects "exceeded" just size; reset "$init"
 
 echo "== 22 browser checks: section fit, accessibility, HTML, links, console errors"
-browser_rejects() { # browser_rejects WHY: build the bad example and run the browser checks
+browser_rejects() { # browser_rejects SPEC WHY: build the bad example and run that spec of the browser checks
   just build >/dev/null 2>&1
-  rejects "$1" just browser
+  rejects "$2" just browser "$1"
   reset "$init"
 }
 # Text breaks long words, so the overflow comes from what keeps to one line: a button-looking link.
 sed -i 's|<Link href="/gallery.html">gallery</Link>|<Link href="/gallery.html" variant="primary">Supercalifragilisticexpialidociousandthensomemoretexttorunofftheedge</Link>|' src/App.tsx
-browser_rejects "scrolls sideways"
+browser_rejects fit "scrolls sideways"
 sed -i 's|--color-muted-foreground: oklch(40% 0.02 265deg);|--color-muted-foreground: oklch(75% 0.02 265deg);|' src/styles/tokens.css
-browser_rejects "color-contrast"
+browser_rejects a11y "color-contrast"
 sed -i 's|<Heading level={1}>{appName}</Heading>|<Heading level={1}>{appName}</Heading>\n      <Heading level={1}>Again</Heading>|' src/App.tsx
-browser_rejects "heading-level"
+browser_rejects html "heading-level"
 sed -i 's|href="/gallery.html"|href="/missing.html"|' src/App.tsx
-browser_rejects "broken link: /missing.html"
+browser_rejects html "broken link: /missing.html"
 sed -i 's|^export function App() {|export function App() {\n  console.error("render failed");|' src/App.tsx
-browser_rejects "console error: render failed"
+browser_rejects a11y "console error: render failed"
 sed -i 's|  flex-wrap: nowrap;|  flex-wrap: wrap;|' src/ui/shell.css
-browser_rejects "AppShell nav links wrap"
+browser_rejects fit "AppShell nav links wrap"
 sed -i 's|shown.current = revealCurrent(navRef.current, shown.current);|shown.current = null;|' src/ui/AppShell.tsx
-browser_rejects "AppShell current nav link scrolled out of view"
+browser_rejects fit "AppShell current nav link scrolled out of view"
 # Suggestions show only while their list is open, so axe must open each list to see faint ones.
 sed -i 's|^\[data-ui="option"\] {$|&\n  color: var(--color-border);|' src/ui/options.css
-browser_rejects "popup [0-9]*: color-contrast"
+browser_rejects a11y "popup [0-9]*: color-contrast"
 # The a11y check opens menus too: a faint item shows only while its menu is open.
 printf '[data-ui="options"] [data-ui="menu-item"] {\n  color: var(--color-border);\n}\n' >> src/ui/menu.css
-browser_rejects "popup [0-9]*: color-contrast"
+browser_rejects a11y "popup [0-9]*: color-contrast"
 
+# axe runs in the page itself, which cannot see into another site's frame; a page with frames takes the slower way.
+mkdir -p public
+echo '<!doctype html><html lang="en"><head><title>Frame</title></head><body><main><h1 style="color: #aaa">Faint</h1></main></body></html>' > public/frame.html
+sed -i 's|<main id="root"></main>|<main id="root"></main>\n    <iframe title="Frame" src="http://localhost:4398/frame.html"></iframe>|' index.html
+browser_rejects a11y "color-contrast.*iframe h1"
 
 # axe reads a dialog's colors only once it has faded in (CI failed on the close button mid-fade).
 sed -i 's|--duration-fast: 150ms;|--duration-fast: 3000ms;|' src/styles/tokens.css
 just build >/dev/null 2>&1
-just browser >/dev/null || { just browser; die "axe checked a dialog before its fade-in finished"; }
+just browser a11y >/dev/null || { just browser a11y; die "axe checked a dialog before its fade-in finished"; }
 echo "ok: with a 3 s dialog fade, axe waits for it"
 reset "$init"
 
@@ -528,10 +654,10 @@ sed -i 's|--color-muted-foreground: oklch(40% 0.02 265deg);|--color-muted-foregr
 echo '{"pages": {"/": {"axe": ["color-contrast"]}, "/gallery.html": {"axe": ["color-contrast"]}}}' > debt.json
 just config-check
 just build >/dev/null 2>&1
-just browser >/dev/null
+just browser a11y >/dev/null
 echo "ok: with color-contrast listed for its pages, the low-contrast tokens pass the browser checks"
 echo '{"pages": {"/": {"axe": ["color-contrast"]}}}' > debt.json
-rejects "color-contrast" just browser
+rejects "color-contrast" just browser a11y
 echo "ok: a page without the entry still fails"
 reset "$init"
 jq -n '{pages: {"/new.html": {fit: true}}}' > debt.json
@@ -564,6 +690,8 @@ echo '{"pages": {"/": {"lighthouse": ["unsized-image"]}}}' > debt.json
 rejects "names no budget" scripts/lighthouse.sh --collect.numberOfRuns=1
 reset "$init"
 
+fi
+if runs source; then
 echo "== 24 dependency audit"
 jq '.dependencies["lodash"] = "4.17.20"' package.json > x.json && mv x.json package.json
 bun install --silent
@@ -625,9 +753,9 @@ GH_CREATED=$now GH_RULESETS=1 PATH=$stub:$PATH rejects "already has a ruleset" s
 GH_CREATED=$now GH_PROTECTED=1 PATH=$stub:$PATH rejects "already has branch protection" scripts/require-checks.sh demo/app --dry-run
 GH_CREATED=$now GH_PROTECTED=403 PATH=$stub:$PATH rejects "cannot read branch protection" scripts/require-checks.sh demo/app --dry-run
 GH_CREATED=$now PATH=$stub:$PATH scripts/require-checks.sh demo/app --dry-run > "$log"
-jq -e '[.rules[0].parameters.required_status_checks[].context] == ["react / check", "react / commits", "react / secrets"]' "$log" >/dev/null \
+jq -e '[.rules[0].parameters.required_status_checks[].context] == ["react / check", "react / browser", "react / lighthouse", "react / commits", "react / secrets"]' "$log" >/dev/null \
   || { cat "$log"; die "require-checks would not require the CI jobs"; }
-echo "ok: on a new repo it requires react / check, commits and secrets"
+echo "ok: on a new repo it requires react / check, browser, lighthouse, commits and secrets"
 
 echo "== 17 monorepo: the app in a subfolder beside a server"
 mono=$tmp/mono
@@ -635,6 +763,11 @@ mkdir -p "$mono" && cd "$mono" && git init -q -b main
 printf '[package]\nname = "server"\n' > Cargo.toml
 render "$mono/web" -d repo_subdir=web
 [[ -e web/.github ]] && die "a subfolder app rendered its own .github (GitHub only reads the repo root's)"
+# The root workflow is copied from the README, so its snippet must pass the runner classes too.
+{ grep -qF "runs-on-heavy: \${{ vars.RUNNER_HEAVY }}" web/README.md \
+  && grep -qF "runs-on-light: \${{ vars.RUNNER_LIGHT }}" web/README.md; } \
+  || die "the subfolder README's CI snippet does not pass RUNNER_HEAVY and RUNNER_LIGHT"
+echo "ok: the subfolder README's CI snippet passes the runner classes"
 (cd web && bun install --silent)
 [[ -e lefthook.yml || -e .git/hooks/pre-commit ]] && die "installing the app's packages touched the repo root's git hooks"
 echo "ok: bun install in web/ leaves the repo root's git hooks alone"
@@ -669,14 +802,27 @@ git clean -fdq -e node_modules -e coverage
 git config remote.origin.url "$mono/.git" && git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 git config branch.main.remote origin && git config branch.main.merge refs/heads/main
 git update-ref refs/remotes/origin/main HEAD
-prepush() { echo "refs/heads/main $(git rev-parse HEAD) refs/heads/main $(git rev-parse HEAD~1)" | lefthook run pre-push origin x > "$log" 2>&1; }
+prepush() { # prints lefthook's log to $log
+  echo "refs/heads/main $(git rev-parse HEAD) refs/heads/main $(git rev-parse HEAD~1)" | lefthook run pre-push origin x > "$log" 2>&1
+}
 echo 'fn main() {}' > main.rs && git add -A && git commit -qm "feat: server only"
 prepush
 grep -q "no matching push files" "$log" || { cat "$log"; die "a server-only push ran the app's pre-push lint"; }
 git reset -q --hard HEAD~1
-add 'export const more = 1;' web/src/config.ts && git add -A && git commit -qm "feat: app change"
+add 'export const more = 1;' web/src/config.ts && add '/* more */' web/src/ui/base.css && git add -A && git commit -qm "feat: app change"
 prepush || true
 grep -q "no matching push files" "$log" && { cat "$log"; die "a push that changes the app skipped its pre-push lint"; }
+for gate in typecheck lint lint-css ui-check; do
+  grep -q "demo-$gate" "$log" || { cat "$log"; die "a push that changes the app did not run $gate"; }
+done
+git reset -q --hard HEAD~1
+add $'\n.a {\n  color: #fff;\n}' web/src/ui/base.css && git add -A && git commit -qm "feat: literal color"
+prepush && { cat "$log"; die "a push with a literal color in its CSS passed"; }
+grep -q "literal\|#fff" "$log" || { cat "$log"; die "the push did not fail on the literal color"; }
+echo "ok: a push with a literal color in its CSS fails on stylelint"
+for hook in pre-commit pre-push; do
+  [[ $(yq ".\"$hook\".parallel" web/lefthook.yml) == true ]] || die "the $hook jobs do not run in parallel"
+done
 echo "ok: the app's pre-push lint runs when a push changes its files and skips a server-only push"
 git reset -q --hard HEAD~1
 add 'export const spaced   =  1' web/src/config.ts && git add -A
@@ -693,4 +839,6 @@ add $'export function double(n: number): number {\n  return n * 2;\n}' web/src/m
 rejects "uncovered changed lines" bash -c 'cd web && just coverage-changed'
 echo "ok: root hooks run the app's jobs; changed-line coverage reads paths inside web/"
 
-echo "all gates proven${KEEP:+ (kept: $tmp)}"
+fi
+
+echo "$part gates proven${KEEP:+ (kept: $tmp)}"

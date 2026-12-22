@@ -13,7 +13,15 @@ setup:
     just skills
     @if [ -z "$(git rev-parse --show-prefix)" ]; then lefthook install; else echo "git hooks: add this app's lefthook.yml to 'extends' in the repo root's lefthook.yml, then run lefthook install there"; fi
 
-check: deps-check config-check fmt-check typecheck lint lint-css ui-check test coverage-changed unused dup build size browser lighthouse
+check: check-code check-browser check-lighthouse
+
+# CI runs `check-code`, `check-browser` and `check-lighthouse` as three parallel jobs (the starter's react-ci.yml).
+check-code: deps-check config-check fmt-check typecheck lint lint-css ui-check test coverage-changed unused dup
+
+check-browser: build size browser
+
+# Lighthouse on its own machine: a browser test running beside it would change what it measures.
+check-lighthouse: build lighthouse
 
 # Add or raise the template's tools in package.json (.config/dev-deps.json).
 deps:
@@ -77,8 +85,9 @@ size:
 
 # Browser checks of the built app (tests/pages.ts lists the pages): section fit at every screen size, axe
 # accessibility (WCAG AAA), rendered HTML, links, console errors. Uses the system Chrome. Run `just build` first.
-browser:
-    playwright test -c .config/playwright.config.ts
+# `just browser a11y` runs one spec (a11y, fit or html), or takes any Playwright option.
+browser *args:
+    playwright test -c .config/playwright.config.ts {{args}}
 
 # Lighthouse budgets on the built app (.config/lighthouserc.json): performance, accessibility, layout shift, weight.
 lighthouse:

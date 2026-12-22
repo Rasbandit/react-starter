@@ -9,8 +9,9 @@
 #   stylelint-disable, ...);
 # - oxlint-debt.json holds anything but per-file overrides that turn rules off (just debt);
 # - vite.config.ts leaves src/** out of the coverage report (changed-line coverage reads it), lets
-#   Vitest run tests/ (the Playwright checks), leaves a page out of the build, or a vitest.config.*
-#   replaces it;
+#   Vitest run tests/ (the Playwright checks), shares a process between test files (isolate: false)
+#   without the setup file that cleans up between them, leaves a page out of the build, or a
+#   vitest.config.* replaces it;
 # - a page the build makes is missing from tests/pages.ts (the browser checks would skip it);
 # - package.json runs Vitest under `bun --bun` (jsdom does not load there), or the app has a
 #   client-side router and vite.config.ts keeps appType "mpa";
@@ -82,6 +83,10 @@ script=$(cat <<'JS'
   // when coverage.include matches it. An adopted app's vite.config.ts often has no include.
   let vite = (await import(`${process.cwd()}/vite.config.ts`)).default;
   if (typeof vite === "function") vite = await vite({ command: "serve", mode: "test" });
+  const setup = [vite.test?.setupFiles ?? []].flat().map((f) => f.replace(/^\.\//, ""));
+  if (vite.test?.isolate === false && !setup.includes(".config/vitest.setup.ts")) {
+    errors.push('vite.config.ts: test.isolate false needs ".config/vitest.setup.ts" in test.setupFiles (it keeps one test file\'s state out of the next)');
+  }
   const coverage = vite.test?.coverage ?? {};
   if (!(coverage.include ?? []).includes("src/**")) {
     errors.push('vite.config.ts: test.coverage.include must list "src/**" (just coverage-changed reads that report)');
