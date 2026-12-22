@@ -16,6 +16,8 @@ export default defineConfig({
     // One process and one jsdom per worker, not one per file. The setup file puts back what each test and file leaves
     // behind, so files stay independent of each other and of their order.
     isolate: false,
+    // Vitest leaves one core free by default, which on a two-core CI runner means one worker.
+    maxWorkers: "100%",
     setupFiles: [".config/vitest.setup.ts"],
     // A file's first render of a large page takes seconds on a busy machine; the default is 5.
     testTimeout: 20_000,

@@ -101,7 +101,8 @@ gates() { just --dry-run "$@" 2>&1 | sort -u; }
 [[ $(gates check) == "$(gates check-code check-browser check-lighthouse)" ]] || die "just check runs a gate that no CI job runs"
 for job in "check check-code" "browser check-browser" "lighthouse check-lighthouse"; do
   read -r name recipe <<< "$job"
-  yq "explode(.) | .jobs.$name.steps[].run" "$ci" | grep -qx "just $recipe" || die "react-ci.yml job $name does not run just $recipe"
+  steps=$(yq "explode(.) | .jobs.$name.steps[].run" "$ci")
+  grep -qx "just $recipe" <<< "$steps" || die "react-ci.yml job $name does not run just $recipe"
 done
 echo "ok: react-ci.yml runs just check's gates in three jobs"
 
