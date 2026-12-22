@@ -10,27 +10,38 @@ import { ErrorScreen } from "./ErrorScreen";
 interface MountOptions {
   /**
    * Gets every error the page did not handle: thrown while rendering, in an event handler, or by a promise. The one
-   * place to send them to an error service. The browser's console shows them either way.
+   * place to send them to an error service, at most MOST_REPORTS for one visit to the page. The browser's console shows
+   * them either way.
    */
-  readonly onError?: (error: unknown) => void;
+  readonly onError?: (error: unknown) => Promise<void> | void;
 }
 
 // An app with an AppShell has its main landmark inside, so the screen that replaces it brings its own.
 const alone = <ErrorScreen />;
 const framed = <main>{alone}</main>;
 
+/** An error service that cannot be reached fails for each report; without an end that is a request storm. */
+const MOST_REPORTS = 20;
+
 export function mount(page: ReactNode, { onError }: MountOptions = {}): void {
   const root = document.querySelector("#root");
   if (root === null) {
     throw new Error("the page's HTML has no #root element");
   }
+  let reports = 0;
   const report = (error: unknown): void => {
-    try {
-      onError?.(error);
-    } catch (failure) {
-      // Thrown on, it would come back here as a new error, without end.
-      console.error(failure);
+    if (reports >= MOST_REPORTS) {
+      return;
     }
+    reports += 1;
+    void (async () => {
+      try {
+        await onError?.(error);
+      } catch (failure) {
+        // Thrown on, it would come back here as a new error.
+        console.error(failure);
+      }
+    })();
   };
   const reportRender = (error: unknown): void => {
     console.error(error);

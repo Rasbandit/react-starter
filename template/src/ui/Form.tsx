@@ -2,6 +2,7 @@ import { type ReactNode, type SubmitEvent, useCallback, useRef, useState } from 
 import { Button } from "./Button";
 import { Callout } from "./Callout";
 import { Row } from "./Row";
+import { toError } from "./to-error";
 import "./layout.css";
 
 interface FormProps {
@@ -11,15 +12,19 @@ interface FormProps {
   readonly label: string;
   /** The submit button's text: says what happens ("Add order"). */
   readonly submitLabel: string;
-  /** Runs once the browser's own checks (required, maxLength) pass; until its promise settles the form takes no other. */
+  /**
+   * Runs once the browser's own checks (required, maxLength) pass; until its promise settles the form takes no other. When
+   * it rejects (`request()` does, with what the server said), the form shows why.
+   */
   readonly onSubmit: () => Promise<unknown> | void;
-  /** Why the last try failed, above the button. */
+  /** Why the last try failed, above the button, when the page knows better than the rejection's message. */
   readonly error?: string;
 }
 
 /** Fields in a column with one submit button under them. */
 export function Form({ children, label, submitLabel, onSubmit, error }: FormProps) {
   const [status, setStatus] = useState<"ready" | "sending">("ready");
+  const [failure, setFailure] = useState<string>();
   const sending = useRef(false);
   const submit = useCallback(
     (event: SubmitEvent<HTMLFormElement>) => {
@@ -29,9 +34,12 @@ export function Form({ children, label, submitLabel, onSubmit, error }: FormProp
       }
       sending.current = true;
       setStatus("sending");
+      setFailure(undefined);
       void (async () => {
         try {
           await onSubmit();
+        } catch (thrown) {
+          setFailure(toError(thrown).message);
         } finally {
           sending.current = false;
           setStatus("ready");
@@ -40,12 +48,13 @@ export function Form({ children, label, submitLabel, onSubmit, error }: FormProp
     },
     [onSubmit],
   );
+  const problem = error ?? failure;
   return (
     <form data-ui="stack" data-gap="md" data-align="stretch" aria-label={label} onSubmit={submit}>
       {children}
-      {error === undefined ? undefined : (
+      {problem === undefined ? undefined : (
         <Callout tone="danger" live="assertive">
-          {error}
+          {problem}
         </Callout>
       )}
       <Row>

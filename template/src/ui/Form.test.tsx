@@ -44,3 +44,22 @@ test("says why the last try failed", () => {
   );
   expect(screen.getByRole("alert").textContent).toBe("Sold out.");
 });
+
+test("a submit that fails says why, until the next try", async () => {
+  const onSubmit = vi
+    .fn<() => Promise<void>>()
+    .mockRejectedValueOnce(new Error("Sold out."))
+    .mockResolvedValueOnce();
+  render(
+    <Form label="New order" submitLabel="Add order" onSubmit={onSubmit}>
+      <p>fields</p>
+    </Form>,
+  );
+  const form = screen.getByRole("form", { name: "New order" });
+  fireEvent.submit(form);
+  expect((await screen.findByRole("alert")).textContent).toBe("Sold out.");
+  fireEvent.submit(form);
+  await vi.waitFor(() => {
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});

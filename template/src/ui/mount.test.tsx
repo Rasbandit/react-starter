@@ -65,6 +65,21 @@ test("a hook that throws is not reported to itself", () => {
   expect(screen.getByRole("button", { name: "Reload" })).toBeDefined();
 });
 
+test("a report that fails is not reported, and a storm of errors ends", async () => {
+  const onError = vi
+    .fn<(error: unknown) => Promise<void>>()
+    .mockRejectedValue(new Error("the reporter is down"));
+  open("main", broken, { onError });
+  await vi.waitFor(() => {
+    expect(console.error).toHaveBeenCalledWith(new Error("the reporter is down"));
+  });
+  expect(onError).toHaveBeenCalledOnce();
+  for (let i = 0; i < 100; i += 1) {
+    fireEvent(globalThis.window, new ErrorEvent("error", { error: i }));
+  }
+  expect(onError).toHaveBeenCalledTimes(20);
+});
+
 test("a page without a root says so", () => {
   expect(() => {
     mount(page);
