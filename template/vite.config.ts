@@ -4,11 +4,23 @@ import { defineConfig } from "vitest/config";
 // Page entries: they only mount a page, so coverage leaves them out.
 const entries = ["src/main.tsx", "src/ui/gallery/main.tsx", "src/ui/mount.tsx"];
 
+// The Content-Security-Policy `vite preview` sends, so the browser checks and Lighthouse run the app as strictly as
+// production should: send the same policy there. Add a source only for a host the app really uses.
+const policy = [
+  "default-src 'self'",
+  "img-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 export default defineConfig({
   plugins: [react()],
   // Each page is its own HTML file (index.html, gallery.html); an unknown path is a 404, so `just browser` finds
   // broken links. An app with a client-side router switches to "spa".
   appType: "mpa",
+  preview: { headers: { "Content-Security-Policy": policy } },
   build: { rolldownOptions: { input: ["index.html", "gallery.html"] } },
   test: {
     environment: "jsdom",

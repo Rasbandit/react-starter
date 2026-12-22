@@ -327,6 +327,10 @@ echo "ok: config-check handles an app with 4000 files"
 reset "$init"
 sed -i 's|input: \["index.html", "gallery.html"\]|input: ["index.html"]|' vite.config.ts
 rejects "must list gallery.html" just config-check; reset "$init"
+sed -i '/preview: { headers/d' vite.config.ts
+rejects "preview.headers needs a Content-Security-Policy" just config-check; reset "$init"
+sed -i "s|\"default-src 'self'\",|\"default-src 'self'\",\n  \"style-src 'self' 'unsafe-inline'\",|" vite.config.ts
+rejects "leaves style-src open" just config-check; reset "$init"
 sed -i '/gallery.html/d' tests/pages.ts
 rejects "tests/pages.ts: add /gallery.html" just config-check; reset "$init"
 rm tests/pages.ts
@@ -625,6 +629,10 @@ sed -i 's|href="/gallery.html"|href="/missing.html"|' src/App.tsx
 browser_rejects html "broken link: /missing.html"
 sed -i 's|^export function App() {|export function App() {\n  console.error("render failed");|' src/App.tsx
 browser_rejects a11y "console error: render failed"
+# `vite preview` sends a strict policy: without the csp-nonce tag ui-sdk writes <style> elements, which it blocks (an
+# empty toast region then shows the browser's own black box on every page).
+sed -i '/csp-nonce/d' gallery.html
+browser_rejects a11y "console error: Applying inline style violates"
 sed -i 's|  flex-wrap: nowrap;|  flex-wrap: wrap;|' src/ui/shell.css
 browser_rejects fit "AppShell nav links wrap"
 sed -i 's|shown.current = revealCurrent(navRef.current, shown.current);|shown.current = null;|' src/ui/AppShell.tsx
@@ -639,6 +647,7 @@ browser_rejects a11y "popup [0-9]*: color-contrast"
 # axe runs in the page itself, which cannot see into another site's frame; a page with frames takes the slower way.
 mkdir -p public
 echo '<!doctype html><html lang="en"><head><title>Frame</title></head><body><main><h1 style="color: #aaa">Faint</h1></main></body></html>' > public/frame.html
+sed -i '/preview: { headers/d; /^const policy = \[/,/^\]/d' vite.config.ts # the policy blocks other sites' frames
 sed -i 's|<main id="root"></main>|<main id="root"></main>\n    <iframe title="Frame" src="http://localhost:4398/frame.html"></iframe>|' index.html
 browser_rejects a11y "color-contrast.*iframe h1"
 

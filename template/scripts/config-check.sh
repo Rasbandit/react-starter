@@ -13,6 +13,8 @@
 #   without the setup file that cleans up between them, leaves a page out of the build, or a
 #   vitest.config.* replaces it;
 # - a page the build makes is missing from tests/pages.ts (the browser checks would skip it);
+# - `vite preview` sends no Content-Security-Policy, or one that allows inline or any-host scripts or styles: the
+#   browser checks would pass an app that breaks behind a strict policy;
 # - package.json runs Vitest under `bun --bun` (jsdom does not load there), or the app has a
 #   client-side router and vite.config.ts keeps appType "mpa";
 # - a debt list (oxlint-debt.json, .prettierignore, debt.json) names a file `origin/main` does not
@@ -115,6 +117,16 @@ script=$(cat <<'JS'
   }
   for (const l of await list("suppressed")) {
     errors.push(`suppression comment (fix the code, or run 'just debt' for an existing app): ${l}`);
+  }
+  // The browser checks run against `vite preview`: with no policy there, they miss what a strict one breaks in production.
+  const header = Object.entries(vite.preview?.headers ?? {}).find(([k]) => k.toLowerCase() === "content-security-policy");
+  const directives = new Map(String(header?.[1] ?? "").split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
+  for (const kind of ["script-src", "style-src"]) {
+    const sources = directives.get(kind) ?? directives.get("default-src");
+    if (!sources) errors.push(`vite.config.ts: preview.headers needs a Content-Security-Policy with default-src or ${kind}: the policy production sends`);
+    else if (sources.some((s) => ["*", "http:", "https:", "'unsafe-inline'"].includes(s))) {
+      errors.push(`vite.config.ts: the preview Content-Security-Policy leaves ${kind} open (${sources.join(" ")})`);
+    }
   }
   const pkg = await read("package.json");
   for (const [name, cmd] of Object.entries(pkg.scripts ?? {})) {
