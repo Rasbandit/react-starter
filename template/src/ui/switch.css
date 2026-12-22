@@ -36,10 +36,10 @@
   width: var(--size-switch-thumb);
   height: var(--size-switch-thumb);
   border-radius: var(--radius-full);
-  background: var(--color-background);
-  box-shadow: var(--shadow-sm);
+  background: var(--color-input);
 }
 
 [data-ui="switch-thumb"][data-checked] {
+  background: var(--color-primary-foreground);
   margin-inline-start: auto;
 }

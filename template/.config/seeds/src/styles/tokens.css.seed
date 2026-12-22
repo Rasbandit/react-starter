@@ -1,44 +1,48 @@
 /*
  * Project-owned. The only place for design values: colors, type, spacing, sizes, radius, shadows, motion, layers.
  * Components in src/ui read these by name; a literal value anywhere else fails `just lint-css`.
+ * Every color is a pair, light-dark(light, dark): the page follows the system's setting, live, with no script. Choose both
+ * values together; the dark one is its own choice, not the light one inverted (raised grounds get lighter, strong colors
+ * paler with dark text on them).
+ * To add a theme switch later, set color-scheme on the root: :root[data-theme="dark"] { color-scheme: dark; }
  * Colors are OKLCH. Body text needs 7:1 contrast against its ground (WCAG AAA; `just browser` runs axe).
  */
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
   /* color: grounds, then the text that sits on each */
-  --color-background: oklch(100% 0 0deg);
-  --color-foreground: oklch(20% 0.01 265deg);
-  --color-surface: oklch(98% 0.004 265deg);
-  --color-muted-foreground: oklch(40% 0.02 265deg);
-  --color-primary: oklch(42% 0.19 264deg);
-  --color-primary-hover: oklch(36% 0.17 264deg);
-  --color-primary-foreground: oklch(100% 0 0deg);
-  --color-secondary: oklch(94% 0.01 265deg);
-  --color-secondary-hover: oklch(90% 0.012 265deg);
-  --color-secondary-foreground: oklch(20% 0.01 265deg);
-  --color-danger: oklch(43% 0.17 27deg);
-  --color-danger-hover: oklch(37% 0.15 27deg);
-  --color-danger-foreground: oklch(100% 0 0deg);
-  --color-tint: oklch(94% 0.04 264deg);
-  --color-tint-foreground: oklch(32% 0.14 264deg);
+  --color-background: light-dark(oklch(100% 0 0deg), oklch(17% 0.012 265deg));
+  --color-foreground: light-dark(oklch(20% 0.01 265deg), oklch(95% 0.006 265deg));
+  --color-surface: light-dark(oklch(98% 0.004 265deg), oklch(22% 0.015 265deg));
+  --color-muted-foreground: light-dark(oklch(40% 0.02 265deg), oklch(79% 0.018 265deg));
+  --color-primary: light-dark(oklch(42% 0.19 264deg), oklch(80% 0.1 264deg));
+  --color-primary-hover: light-dark(oklch(36% 0.17 264deg), oklch(87% 0.07 264deg));
+  --color-primary-foreground: light-dark(oklch(100% 0 0deg), oklch(20% 0.05 264deg));
+  --color-secondary: light-dark(oklch(94% 0.01 265deg), oklch(29% 0.018 265deg));
+  --color-secondary-hover: light-dark(oklch(90% 0.012 265deg), oklch(35% 0.02 265deg));
+  --color-secondary-foreground: light-dark(oklch(20% 0.01 265deg), oklch(95% 0.006 265deg));
+  --color-danger: light-dark(oklch(43% 0.17 27deg), oklch(80% 0.11 25deg));
+  --color-danger-hover: light-dark(oklch(37% 0.15 27deg), oklch(86% 0.08 25deg));
+  --color-danger-foreground: light-dark(oklch(100% 0 0deg), oklch(20% 0.06 27deg));
+  --color-tint: light-dark(oklch(94% 0.04 264deg), oklch(31% 0.075 264deg));
+  --color-tint-foreground: light-dark(oklch(32% 0.14 264deg), oklch(91% 0.045 264deg));
 
   /* status tones (Badge, Callout, toasts): a pale ground, its 7:1 text, and a strong mark (dot, edge) */
-  --color-info-surface: oklch(95% 0.03 240deg);
-  --color-info-foreground: oklch(33% 0.11 240deg);
-  --color-info: oklch(52% 0.15 240deg);
-  --color-success-surface: oklch(95% 0.04 150deg);
-  --color-success-foreground: oklch(32% 0.09 150deg);
-  --color-success: oklch(52% 0.14 150deg);
-  --color-warning-surface: oklch(95% 0.06 85deg);
-  --color-warning-foreground: oklch(34% 0.08 70deg);
-  --color-warning: oklch(68% 0.15 75deg);
-  --color-danger-surface: oklch(95% 0.03 27deg);
-  --color-danger-on-surface: oklch(38% 0.15 27deg);
-  --color-border: oklch(88% 0.01 265deg);
-  --color-input: oklch(55% 0.02 265deg);
-  --color-focus: oklch(50% 0.2 264deg);
-  --color-backdrop: oklch(20% 0.01 265deg / 60%);
+  --color-info-surface: light-dark(oklch(95% 0.03 240deg), oklch(28% 0.055 240deg));
+  --color-info-foreground: light-dark(oklch(33% 0.11 240deg), oklch(91% 0.045 240deg));
+  --color-info: light-dark(oklch(52% 0.15 240deg), oklch(74% 0.12 240deg));
+  --color-success-surface: light-dark(oklch(95% 0.04 150deg), oklch(28% 0.05 155deg));
+  --color-success-foreground: light-dark(oklch(32% 0.09 150deg), oklch(91% 0.06 152deg));
+  --color-success: light-dark(oklch(52% 0.14 150deg), oklch(74% 0.14 152deg));
+  --color-warning-surface: light-dark(oklch(95% 0.06 85deg), oklch(29% 0.05 75deg));
+  --color-warning-foreground: light-dark(oklch(34% 0.08 70deg), oklch(92% 0.06 88deg));
+  --color-warning: light-dark(oklch(68% 0.15 75deg), oklch(80% 0.14 80deg));
+  --color-danger-surface: light-dark(oklch(95% 0.03 27deg), oklch(28% 0.07 25deg));
+  --color-danger-on-surface: light-dark(oklch(38% 0.15 27deg), oklch(90% 0.05 25deg));
+  --color-border: light-dark(oklch(88% 0.01 265deg), oklch(38% 0.018 265deg));
+  --color-input: light-dark(oklch(55% 0.02 265deg), oklch(63% 0.022 265deg));
+  --color-focus: light-dark(oklch(50% 0.2 264deg), oklch(78% 0.13 264deg));
+  --color-backdrop: light-dark(oklch(20% 0.01 265deg / 60%), oklch(6% 0.01 265deg / 72%));
 
   /* type */
   --font-sans: system-ui, -apple-system, "Segoe UI", roboto, "Helvetica Neue", arial, sans-serif;
@@ -95,9 +99,9 @@
   --radius-lg: 0.75rem;
   --radius-full: 999px;
 
-  /* shadow */
-  --shadow-sm: 0 1px 2px oklch(0% 0 0deg / 6%);
-  --shadow-lg: 0 12px 32px -8px oklch(0% 0 0deg / 25%);
+  /* shadow: hardly seen on a dark ground, so what floats has a border too */
+  --shadow-sm: 0 1px 2px light-dark(oklch(0% 0 0deg / 6%), oklch(0% 0 0deg / 40%));
+  --shadow-lg: 0 12px 32px -8px light-dark(oklch(0% 0 0deg / 25%), oklch(0% 0 0deg / 70%));
 
   /* motion: transitions run only when the reader has not asked for reduced motion */
   --duration-fast: 150ms;

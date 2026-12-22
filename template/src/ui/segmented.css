@@ -16,6 +16,7 @@
   left: var(--segmented-control-indicator-left);
   width: var(--segmented-control-indicator-width);
   height: var(--segmented-control-indicator-height);
+  border: var(--size-border) solid var(--color-input);
   border-radius: var(--radius-sm);
   background: var(--color-background);
   box-shadow: var(--shadow-sm);

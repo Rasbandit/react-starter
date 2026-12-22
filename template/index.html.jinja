@@ -3,6 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- The browser's own bars: --color-background's two values (src/styles/tokens.css). -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="oklch(100% 0 0deg)" />
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: dark)"
+      content="oklch(17% 0.012 265deg)"
+    />
     <meta name="description" content="{{ project_name }}" />
     <!-- ui-sdk writes some styles into the page, which a strict policy (vite.config.ts) blocks. This tag, without a nonce, makes it adopt style sheets instead. -->
     <meta property="csp-nonce" content="" />

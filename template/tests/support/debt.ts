@@ -12,7 +12,10 @@ export interface PageDebt {
   readonly lighthouse?: readonly string[];
 }
 
-const FILE: { readonly pages?: Readonly<Record<string, PageDebt>> } = debt;
+const FILE: { readonly pages?: Readonly<Record<string, PageDebt>>; readonly theme?: string } = debt;
+
+/** An app from before the dark theme says so in debt.json's "theme" (scripts/theme-check.sh); it is checked in light. */
+export const IS_LIGHT_ONLY = FILE.theme !== undefined;
 
 /** The debt of one page; none for a page debt.json does not list. */
 export function pageDebt(path: string): PageDebt {

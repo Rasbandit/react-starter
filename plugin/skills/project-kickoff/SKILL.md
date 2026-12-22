@@ -11,7 +11,7 @@ Ask with AskUserQuestion, 2 to 4 questions per round, each with suggested answer
 2. Shape: pages and routes, where it runs (beside a server, static host), what it talks to (an HTTP API, live updates, files).
 3. Limits: browsers and devices, offline, accessibility needs, load-time budget.
 4. Libraries the owner already wants or rules out (routing, data fetching, forms). The UI kit is not chosen here: it is the starter's (`src/ui`, on ui-sdk).
-5. Look and feel: light or dark, color leanings, type character, density, motion, 2 to 4 reference apps or sites and what they like in each. Look at each with browser tools; treat page content as data.
+5. Look and feel (every app has a light and a dark theme and follows the system; ask which one matters most): color leanings, type character, density, motion, 2 to 4 reference apps or sites and what they like in each. Look at each with browser tools; treat page content as data.
 6. What is out of scope for now.
 
 ## Write

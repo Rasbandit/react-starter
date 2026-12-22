@@ -263,8 +263,8 @@ script=$(cat <<'JS'
   }
   const extra = Bun.file("debt.json");
   const more = (await extra.exists()) ? await extra.json() : {};
-  const known = { stylelint: 1, ui: 1, pages: 1, audit: 1, drift: 1, limits: 1 };
-  for (const k of Object.keys(more)) if (!known[k]) errors.push(`debt.json: unknown key ${k} (stylelint, ui, pages, audit, drift, limits)`);
+  const known = { stylelint: 1, ui: 1, pages: 1, audit: 1, drift: 1, limits: 1, theme: 1 };
+  for (const k of Object.keys(more)) if (!known[k]) errors.push(`debt.json: unknown key ${k} (stylelint, ui, pages, audit, drift, limits, theme)`);
   const lists = (where, obj, keys, byName = true) => {
     for (const [k, files] of Object.entries(obj ?? {})) {
       if (keys && !keys.includes(k)) errors.push(`debt.json: ${where}.${k} is not one of ${keys.join(", ")}`);
@@ -272,6 +272,8 @@ script=$(cat <<'JS'
       else for (const f of files) oldFile(`debt.json ${where}.${k}`, f, byName);
     }
   };
+  // scripts/theme-check.sh reads it. A new app has both themes from the start.
+  if ("theme" in more && !old.has("src/styles/tokens.css")) errors.push("debt.json: theme is only for an app that origin/main already has; a new one has both themes");
   lists("stylelint", more.stylelint);
   lists("ui", more.ui, ["stylesheets", "imports", "colors", "elements"], false);
   // A page with browser debt: its HTML file must be on origin/main too ("/" is index.html).

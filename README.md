@@ -27,6 +27,7 @@ Required checks on a new GitHub repo: after the first CI run, `scripts/require-c
 | Something runs the gates: git hooks installed, CI pinned to the commit the app came from, and in a monorepo the root's lefthook, Dependabot and Claude Code settings | `scripts/wiring-check.sh` | `just wiring` / `just wire` |
 | No one-off UI: raw `div`, `span`, `p`, headings, `a`, `button`, form elements, `className` and `style` are errors outside `src/ui` | oxlint (`react/forbid-*` in `.config/oxlint.base.json`) | `just lint` |
 | CSS reads tokens only (no literal colors, sizes, spacing, fonts, radius, shadows, layers), OKLCH, reduced motion, focus styles, no bare element or class selectors | stylelint (`stylelint.config.mjs`) | `just lint-css` |
+| A light and a dark theme that follow the system: every color token is a pair, `light-dark(light, dark)`, and the pages declare both; contrast is checked in both | `scripts/theme-check.sh`, Playwright | `just config-check` / `just browser` |
 | UI kit rules: ui-sdk and stylesheets only in `src/ui`, every component in the gallery, no literal colors in code | `scripts/ui-check.sh` | `just ui-check` |
 | Bundle size budget (JS and CSS, brotli) | size-limit (`.size-limit.json`) | `just size` |
 | Section fit at 9 screen sizes, axe at WCAG 2.2 AAA (dialogs and suggestion lists open too), rendered HTML (html-validate), same-site links and fragments, console errors | Playwright in Chrome (`tests/`, pages in `tests/pages.ts`) | `just browser` |

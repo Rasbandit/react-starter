@@ -38,6 +38,7 @@ deps-check:
 config-check:
     scripts/seeds.sh --check
     scripts/config-check.sh
+    scripts/theme-check.sh
 
 # Something runs these gates: the git hooks, CI at the starter commit this app came from and, for an app in a subfolder,
 # the repo root's lefthook.yml, Dependabot and Claude Code settings.

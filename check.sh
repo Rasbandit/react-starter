@@ -604,6 +604,18 @@ uvx copier copy --quiet --defaults --vcs-ref="$prev" -d project_name=demo "$here
     grep -q "vite.config.ts" "$log" || { cat "$log"; die "config-check failed on the updated project for another reason"; }
     cp "$out/vite.config.ts" vite.config.ts
   fi
+  # A light-only app hears it once, and stays whole and light with a reason until its tokens are pairs.
+  if ! grep -q 'light-dark(' src/styles/tokens.css; then
+    rejects "has one theme (color-scheme: light): give its [0-9]* colors a dark value" scripts/theme-check.sh
+    [[ $(wc -l <"$log") == 1 ]] || { cat "$log"; die "theme-check did not give one message"; }
+    cp debt.json "$tmp/debt.json"
+    jq '.theme = "colors are being chosen"' "$tmp/debt.json" > debt.json
+    scripts/theme-check.sh || die "a light-only app with its reason is refused"
+    just build >/dev/null 2>&1
+    just browser a11y >"$log" 2>&1 || { cat "$log"; die "a light-only app fails the browser checks"; }
+    cp "$tmp/debt.json" debt.json
+    echo "ok: an updated light-only app gets one message, and passes in light with a reason"
+  fi
   cp "$out/index.html" index.html
   cp "$out/tsconfig.json" tsconfig.json
   cp "$out/src/styles/tokens.css" src/styles/tokens.css
@@ -736,6 +748,32 @@ rejects "suppression comment" just config-check; reset "$init"
 echo '{"rules": {}}' > .stylelintrc.json
 rejects ".stylelintrc.json: lint config lives" just config-check; reset "$init"
 
+printf '[data-ui="bad"] {\n  color: light-dark(var(--color-border), var(--color-input));\n}\n' > src/ui/bad.css
+rejects "function-disallowed-list" just lint-css; reset "$init"
+printf '@media (prefers-color-scheme: dark) {\n  [data-ui="bad"] {\n    color: var(--color-border);\n  }\n}\n' > src/ui/bad.css
+rejects "media-feature-name-disallowed-list" just lint-css; reset "$init"
+
+echo "== 19b a light and a dark theme that follow the system"
+tokens=src/styles/tokens.css
+sed -i 's|--color-tint: .*|--color-tint: oklch(94% 0.04 264deg);|' "$tokens"
+rejects "color-tint needs a value for both themes" just config-check; reset "$init"
+sed -i 's|^  --shadow-sm: .*|  --shadow-sm: 0 1px 2px oklch(0% 0 0deg / 6%);|' "$tokens"
+rejects "shadow-sm needs a value for both themes" just config-check; reset "$init"
+sed -i 's|^  --color-tint: .*|&\n  --brand: oklch(50% 0.2 20deg);|' "$tokens"
+rejects "brand needs a value for both themes" just config-check; reset "$init"
+sed -i 's|color-scheme: light dark;|color-scheme: light;|' "$tokens"
+rejects ":root must set color-scheme: light dark, not light" just config-check; reset "$init"
+sed -i '/name="color-scheme"/d' index.html
+rejects "index.html: add <meta name=\"color-scheme\"" just config-check; reset "$init"
+sed -i 's|--color-background: light-dark(oklch(100% 0 0deg), |--color-background: light-dark(oklch(97% 0.01 90deg), |' "$tokens"
+rejects 'content="oklch(97% 0.01 90deg)"' just config-check; reset "$init"
+printf '\n:root[data-theme="dark"] {\n  color-scheme: dark;\n}\n' >> "$tokens"
+{ just config-check && just lint-css; } >"$log" 2>&1 || { cat "$log"; die "a theme switch that sets color-scheme on the root is refused"; }
+reset "$init"
+echo '{"theme": "no time"}' > debt.json
+rejects "tokens.css is half dark" just config-check; reset "$init"
+echo "ok: every color is a pair, the pages say so, and a theme switch can be added"
+
 echo "== 20 UI kit rules (ui-check)"
 just ui-check
 add $'import { Button } from "@ui-sdk/react/button";\nexport const Raw = Button;' src/Raw.ts
@@ -787,8 +825,13 @@ browser_rejects() { # browser_rejects SPEC WHY: build the bad example and run th
 # Text breaks long words, so the overflow comes from what keeps to one line: a button-looking link.
 sed -i 's|<Link href="/gallery.html">gallery</Link>|<Link href="/gallery.html" variant="primary">Supercalifragilisticexpialidociousandthensomemoretexttorunofftheedge</Link>|' src/App.tsx
 browser_rejects fit "scrolls sideways"
-sed -i 's|--color-muted-foreground: oklch(40% 0.02 265deg);|--color-muted-foreground: oklch(75% 0.02 265deg);|' src/styles/tokens.css
+sed -i 's|light-dark(oklch(40% 0.02 265deg),|light-dark(oklch(75% 0.02 265deg),|' src/styles/tokens.css
 browser_rejects a11y "color-contrast"
+# The same page in the dark theme: a color only dark gets wrong, and an app that ignores the system setting.
+sed -i 's|oklch(79% 0.018 265deg)|oklch(45% 0.018 265deg)|' src/styles/tokens.css
+browser_rejects a11y "dark theme: color-contrast"
+sed -i 's|^  background: var(--color-background);|  background: var(--color-primary-foreground);|; s|--color-primary-foreground: light-dark(.*|--color-primary-foreground: light-dark(oklch(100% 0 0deg), oklch(100% 0 0deg));|' src/ui/base.css src/styles/tokens.css
+browser_rejects a11y "ground does not change with the system setting"
 sed -i 's|<Heading level={1}>{appName}</Heading>|<Heading level={1}>{appName}</Heading>\n      <Heading level={1}>Again</Heading>|' src/App.tsx
 browser_rejects html "heading-level"
 sed -i 's|href="/gallery.html"|href="/missing.html"|' src/App.tsx
@@ -832,7 +875,7 @@ echo "ok: with a 3 s dialog fade, axe waits for it"
 reset "$init"
 
 echo "== 22b browser debt: a page origin/main has may list the checks it fails for now"
-sed -i 's|--color-muted-foreground: oklch(40% 0.02 265deg);|--color-muted-foreground: oklch(75% 0.02 265deg);|' src/styles/tokens.css
+sed -i 's|light-dark(oklch(40% 0.02 265deg),|light-dark(oklch(75% 0.02 265deg),|' src/styles/tokens.css
 echo '{"pages": {"/": {"axe": ["color-contrast"]}, "/gallery.html": {"axe": ["color-contrast"]}}}' > debt.json
 just config-check
 just build >/dev/null 2>&1
