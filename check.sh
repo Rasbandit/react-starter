@@ -17,17 +17,20 @@ grep -rnw 'styl' "$here"/template && die "template spells 'styl', which typos fl
 # with no class is a bug: it ignores the project's runners.
 ci="$here/.github/workflows/react-ci.yml"
 for job in $(yq '.jobs | keys | .[]' "$ci"); do
-  case $job in check) class=heavy ;; *) class=light ;; esac
+  case $job in check | browser | lighthouse) class=heavy ;; *) class=light ;; esac
   # Not head.repo.fork: head.repo is null once the fork is deleted, and null would pick our runners.
   [[ $(yq "explode(.) | .jobs.$job.runs-on" "$ci") == "\${{ github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || fromJSON(inputs.runs-on-$class || '\"ubuntu-latest\"') }}" ]] \
     || die "react-ci.yml job $job does not take its runner from inputs.runs-on-$class with the fork guard"
 done
-echo "ok: react-ci.yml check runs on inputs.runs-on-heavy, the rest on inputs.runs-on-light, forks on ubuntu-latest"
+echo "ok: react-ci.yml check, browser and lighthouse run on inputs.runs-on-heavy, the rest on inputs.runs-on-light, forks on ubuntu-latest"
 # Public and network-neutral: a project's CI profile (runners, mirrors, caches) lives in the
 # project and reaches these workflows only as inputs. No LAN address or LAN_* variable here.
 lan=$(git -C "$here" ls-files -z | grep -zv -e '\.md$' -e '^check\.sh$' | (cd "$here" && xargs -0 grep -nIE '10\.0\.20\.[0-9]|(^|[^A-Za-z0-9_])LAN_[A-Z]' --)) \
   && die "LAN addresses or LAN_* variables in the starter: $lan"
 echo "ok: no LAN address or LAN_* variable in the starter"
+# One name per runner class in every project and starter: RUNNER_HEAVY and RUNNER_LIGHT.
+old=$(git -C "$here" grep -nE 'RUNNER_LABELS_(HEAVY|LIGHT)' -- . ':!CHANGELOG.md' ':!check.sh') && die "the runner variables are RUNNER_HEAVY and RUNNER_LIGHT: $old"
+echo "ok: runner classes come from RUNNER_HEAVY and RUNNER_LIGHT only"
 unpinned() { grep -HnE '^\s*(- )?uses:' "$@" | grep -vE 'uses: \./|@[0-9a-f]{40}( |$)'; }
 git() { command git -c commit.gpgsign=false "$@"; }
 render() { # render DEST [copier -d args]
@@ -37,9 +40,9 @@ render() { # render DEST [copier -d args]
 
 render "$out"
 cd "$out"
-{ grep -qF "runs-on-heavy: \${{ vars.RUNNER_LABELS_HEAVY }}" .github/workflows/ci.yml \
-  && grep -qF "runs-on-light: \${{ vars.RUNNER_LABELS_LIGHT }}" .github/workflows/ci.yml; } \
-  || die "the rendered ci.yml does not pass the runners from RUNNER_LABELS_HEAVY and RUNNER_LABELS_LIGHT"
+{ grep -qF "runs-on-heavy: \${{ vars.RUNNER_HEAVY }}" .github/workflows/ci.yml \
+  && grep -qF "runs-on-light: \${{ vars.RUNNER_LIGHT }}" .github/workflows/ci.yml; } \
+  || die "the rendered ci.yml does not pass the runners from RUNNER_HEAVY and RUNNER_LIGHT"
 actionlint .github/workflows/ci.yml
 git init -q -b main
 bun install --silent
@@ -93,9 +96,71 @@ echo "== 4 shared-module ban (settings only in src/config.ts)"
 add 'export const name = import.meta.env.VITE_APP_NAME;' src/App.tsx
 rejects "restricted" just lint; reset "$init"
 
+echo "== 4b CI's jobs together run every gate of just check"
+gates() { just --dry-run "$@" 2>&1 | sort -u; }
+[[ $(gates check) == "$(gates check-code check-browser check-lighthouse)" ]] || die "just check runs a gate that no CI job runs"
+for job in "check check-code" "browser check-browser" "lighthouse check-lighthouse"; do
+  read -r name recipe <<< "$job"
+  yq "explode(.) | .jobs.$name.steps[].run" "$ci" | grep -qx "just $recipe" || die "react-ci.yml job $name does not run just $recipe"
+done
+echo "ok: react-ci.yml runs just check's gates in three jobs"
+
 echo "== 5 tests"
 sed -i 's/toBe("demo")/toBe("other")/' src/App.test.tsx
 rejects "1 failed" just test; reset "$init"
+
+echo "== 5b test files share a process and a page, yet none sees what another left behind"
+cat > src/leaves.test.ts <<'TS'
+import { expect, test } from "vitest";
+import { notify } from "./ui/notify";
+import { seen } from "./state";
+
+test("leaves everything behind", () => {
+  seen.push("first");
+  document.body.append("left");
+  document.documentElement.dataset["theme"] = "dark";
+  localStorage.setItem("k", "v");
+  history.pushState(null, "", "/elsewhere");
+  notify("still here");
+  Object.assign(globalThis, { leaked: 1, fetch: () => "fake" });
+  Element.prototype.scrollIntoView = () => undefined;
+  Object.defineProperty(navigator, "clipboard", { value: "fake", configurable: true });
+  expect(seen).toEqual(["first"]);
+});
+test("a test finds the page as the first one did", () => {
+  expect(document.body.textContent).toBe("");
+  expect(localStorage).toHaveLength(0);
+});
+TS
+cat > src/sees.test.tsx <<'TS'
+import { render } from "@testing-library/react";
+import { expect, test } from "vitest";
+import { seen } from "./state";
+import { Toasts } from "./ui/Toasts";
+
+test("sees nothing of it", () => {
+  render(<Toasts />);
+  expect(seen).toEqual([]);
+  expect(document.body.textContent).not.toContain("left");
+  expect(document.body.textContent).not.toContain("still here");
+  expect(document.documentElement.dataset["theme"]).toBeUndefined();
+  expect(location.pathname).toBe("/");
+  expect("leaked" in globalThis).toBe(false);
+  expect(String(fetch)).not.toContain("fake");
+  expect("clipboard" in navigator).toBe(false);
+  expect("scrollIntoView" in Element.prototype).toBe(false);
+});
+TS
+echo 'export const seen: string[] = [];' > src/state.ts
+# One worker, so both files run in one process; the seeds cover both orders.
+for seed in 1 2 3 4; do vitest_run=(node_modules/.bin/vitest run src/leaves.test.ts src/sees.test.tsx --maxWorkers=1 --sequence.shuffle.files --sequence.seed="$seed"); "${vitest_run[@]}" >"$log" 2>&1 || { cat "$log"; die "a test file sees what another left behind (seed $seed)"; }; done
+sed -i 's|    setupFiles: \[".config/vitest.setup.ts"\],||' vite.config.ts
+fails=0
+for seed in 1 2 3 4; do node_modules/.bin/vitest run src/leaves.test.ts src/sees.test.tsx --maxWorkers=1 --sequence.shuffle.files --sequence.seed="$seed" >"$log" 2>&1 || fails=$((fails + 1)); done
+((fails)) || die "fixture: without the setup file nothing leaked, so the check above proves nothing"
+rejects 'isolate false needs ".config/vitest.setup.ts"' just config-check
+echo "ok: the setup file keeps test files apart, and config-check refuses isolate: false without it"
+reset "$init"
 
 echo "== 6 changed-line coverage"
 add $'export function double(n: number): number {\n  return n * 2;\n}' src/math.ts
@@ -644,9 +709,9 @@ GH_CREATED=$now GH_RULESETS=1 PATH=$stub:$PATH rejects "already has a ruleset" s
 GH_CREATED=$now GH_PROTECTED=1 PATH=$stub:$PATH rejects "already has branch protection" scripts/require-checks.sh demo/app --dry-run
 GH_CREATED=$now GH_PROTECTED=403 PATH=$stub:$PATH rejects "cannot read branch protection" scripts/require-checks.sh demo/app --dry-run
 GH_CREATED=$now PATH=$stub:$PATH scripts/require-checks.sh demo/app --dry-run > "$log"
-jq -e '[.rules[0].parameters.required_status_checks[].context] == ["react / check", "react / commits", "react / secrets"]' "$log" >/dev/null \
+jq -e '[.rules[0].parameters.required_status_checks[].context] == ["react / check", "react / browser", "react / lighthouse", "react / commits", "react / secrets"]' "$log" >/dev/null \
   || { cat "$log"; die "require-checks would not require the CI jobs"; }
-echo "ok: on a new repo it requires react / check, commits and secrets"
+echo "ok: on a new repo it requires react / check, browser, lighthouse, commits and secrets"
 
 echo "== 17 monorepo: the app in a subfolder beside a server"
 mono=$tmp/mono
@@ -655,9 +720,9 @@ printf '[package]\nname = "server"\n' > Cargo.toml
 render "$mono/web" -d repo_subdir=web
 [[ -e web/.github ]] && die "a subfolder app rendered its own .github (GitHub only reads the repo root's)"
 # The root workflow is copied from the README, so its snippet must pass the runner classes too.
-{ grep -qF "runs-on-heavy: \${{ vars.RUNNER_LABELS_HEAVY }}" web/README.md \
-  && grep -qF "runs-on-light: \${{ vars.RUNNER_LABELS_LIGHT }}" web/README.md; } \
-  || die "the subfolder README's CI snippet does not pass RUNNER_LABELS_HEAVY and RUNNER_LABELS_LIGHT"
+{ grep -qF "runs-on-heavy: \${{ vars.RUNNER_HEAVY }}" web/README.md \
+  && grep -qF "runs-on-light: \${{ vars.RUNNER_LIGHT }}" web/README.md; } \
+  || die "the subfolder README's CI snippet does not pass RUNNER_HEAVY and RUNNER_LIGHT"
 echo "ok: the subfolder README's CI snippet passes the runner classes"
 (cd web && bun install --silent)
 [[ -e lefthook.yml || -e .git/hooks/pre-commit ]] && die "installing the app's packages touched the repo root's git hooks"
@@ -693,14 +758,22 @@ git clean -fdq -e node_modules -e coverage
 git config remote.origin.url "$mono/.git" && git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 git config branch.main.remote origin && git config branch.main.merge refs/heads/main
 git update-ref refs/remotes/origin/main HEAD
-prepush() { echo "refs/heads/main $(git rev-parse HEAD) refs/heads/main $(git rev-parse HEAD~1)" | lefthook run pre-push origin x > "$log" 2>&1; }
+prepush() { # prints lefthook's log to $log
+  echo "refs/heads/main $(git rev-parse HEAD) refs/heads/main $(git rev-parse HEAD~1)" | lefthook run pre-push origin x > "$log" 2>&1
+}
 echo 'fn main() {}' > main.rs && git add -A && git commit -qm "feat: server only"
 prepush
 grep -q "no matching push files" "$log" || { cat "$log"; die "a server-only push ran the app's pre-push lint"; }
 git reset -q --hard HEAD~1
-add 'export const more = 1;' web/src/config.ts && git add -A && git commit -qm "feat: app change"
+add 'export const more = 1;' web/src/config.ts && add '/* more */' web/src/ui/base.css && git add -A && git commit -qm "feat: app change"
 prepush || true
 grep -q "no matching push files" "$log" && { cat "$log"; die "a push that changes the app skipped its pre-push lint"; }
+for gate in typecheck lint lint-css ui-check; do
+  grep -q "demo-$gate" "$log" || { cat "$log"; die "a push that changes the app did not run $gate"; }
+done
+for hook in pre-commit pre-push; do
+  [[ $(yq ".\"$hook\".parallel" web/lefthook.yml) == true ]] || die "the $hook jobs do not run in parallel"
+done
 echo "ok: the app's pre-push lint runs when a push changes its files and skips a server-only push"
 git reset -q --hard HEAD~1
 add 'export const spaced   =  1' web/src/config.ts && git add -A

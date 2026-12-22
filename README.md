@@ -34,7 +34,7 @@ Required checks on a new GitHub repo: after the first CI run, `scripts/require-c
 
 Why these tools: the official Vite React template (create-vite 9) ships oxlint and TypeScript 7. typescript-eslint does not support TypeScript 7 (its peer range stops below 6.1), so type-aware rules come from oxlint's tsgolint backend, which is built on TypeScript 7. oxfmt is the oxc formatter that pairs with it.
 
-CI: each app calls `.github/workflows/react-ci.yml` here, pinned to the starter commit it was rendered from (jobs: check, commits, secrets); a monorepo job passes `working-directory`. Third-party actions are pinned to commit SHAs.
+CI: each app calls `.github/workflows/react-ci.yml` here, pinned to the starter commit it was rendered from (parallel jobs: `check` for the source, the tests and the audit, `browser`, `lighthouse`, `commits` and `secrets`; runner classes from the repository variables `RUNNER_HEAVY` and `RUNNER_LIGHT`); a monorepo job passes `working-directory`. Third-party actions are pinned to commit SHAs.
 Claude Code: SessionStart prints `docs/shared-modules.md` and the UI components; PreToolUse blocks UI edits until `docs/brief.md` and `docs/taste.md` are written; PostToolUse formats the file just written; Stop type-checks, lints (oxlint, stylelint) and runs ui-check on the files changed since the merge base with `origin/main`. `.mcp.json` adds the Chrome DevTools MCP for the visual and performance skills; `just setup` installs the ui-sdk skill from the installed package. Hook bypasses (`--no-verify`, `LEFTHOOK=0`) are denied; template-owned files ask before an edit.
 
 ## Who owns what
