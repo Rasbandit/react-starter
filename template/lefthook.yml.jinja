@@ -6,31 +6,33 @@
 #     - {{ dir }}lefthook.yml
 # A root job with the same name (gitleaks, commit-msg) merges with this file's, so it runs once.
 {%- endif %}
+# The jobs of a hook run side by side: a commit waits for the slowest (the secret scan or the format check, under 0.3 s),
+# a push for the type-aware lint (under 2 s). What takes longer runs in CI (react-ci.yml): tests, coverage, unused code,
+# copies, the build and the browser checks. oxfmt runs under bun, which starts in a third of Node's time.
+{%- macro at_app() %}
+{%- if dir %}
+      root: {{ dir }}
+{%- endif %}
+{%- endmacro %}
 pre-commit:
+  parallel: true
   jobs:
     - name: {{ project_name }}-fmt
-{%- if dir %}
-      root: {{ dir }}
-{%- endif %}
+{{- at_app() }}
       glob: "*.{js,jsx,ts,tsx,json,jsonc,css,html}"
-      run: node_modules/.bin/oxfmt --check --no-error-on-unmatched-pattern {staged_files}
-    - name: {{ project_name }}-css
-{%- if dir %}
-      root: {{ dir }}
-{%- endif %}
-      glob: "*.css"
-      run: node_modules/.bin/stylelint --max-warnings 0 {staged_files}
+      run: bun node_modules/.bin/oxfmt --check --no-error-on-unmatched-pattern {staged_files}
     - name: gitleaks
       run: gitleaks git --pre-commit --staged --redact --no-banner
+# Each job runs only when the push changes this app's files (a server-only push skips them all).
 pre-push:
+  parallel: true
   jobs:
-    - name: {{ project_name }}-lint
-{%- if dir %}
-      root: {{ dir }}
-{%- endif %}
-      # Only when the push changes this app's files (a server-only push skips it).
-      glob: "*.{js,jsx,ts,tsx,mjs,mts,json,jsonc,css,html}"
-      run: just typecheck lint lint-css ui-check
+{%- for gate in ['typecheck', 'lint', 'lint-css', 'ui-check'] %}
+    - name: {{ project_name }}-{{ gate }}
+{{- at_app() }}
+      glob: "*.{{ '{css,mjs}' if gate == 'lint-css' else '{js,jsx,ts,tsx,mjs,mts,json,jsonc,css,html}' }}"
+      run: just {{ gate }}
+{%- endfor %}
 commit-msg:
   jobs:
     - name: commit-msg
