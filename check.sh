@@ -783,7 +783,7 @@ for gate in typecheck lint lint-css ui-check; do
   grep -q "demo-$gate" "$log" || { cat "$log"; die "a push that changes the app did not run $gate"; }
 done
 git reset -q --hard HEAD~1
-add '.a { color: #fff; }' web/src/ui/base.css && git add -A && git commit -qm "feat: literal color"
+add $'\n.a {\n  color: #fff;\n}' web/src/ui/base.css && git add -A && git commit -qm "feat: literal color"
 prepush && { cat "$log"; die "a push with a literal color in its CSS passed"; }
 grep -q "literal\|#fff" "$log" || { cat "$log"; die "the push did not fail on the literal color"; }
 echo "ok: a push with a literal color in its CSS fails on stylelint"

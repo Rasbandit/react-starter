@@ -12,6 +12,9 @@ async function violations(page: Page, off: readonly string[]): Promise<string[]>
   const { violations: found } = await new AxeBuilder({ page })
     // Only violations are read, so axe need not describe every element that passed.
     .options({ resultTypes: ["violations"] })
+    // axe can finish its report in a second, blank tab, which takes three times as long. Only a page with frames needs
+    // it: without it axe skips frames from other sites.
+    .setLegacyMode(page.frames().length === 1)
     .withTags(TAGS)
     .disableRules([...off])
     .analyze();
@@ -34,11 +37,8 @@ async function animationsDone(page: Page): Promise<void> {
 const POPUPS =
   '[data-slot="dialog-trigger"], [data-slot="menu-trigger"], [data-slot="autocomplete-input"]:enabled';
 
-/** Every popup takes a whole axe run, so a page's popups are shared out over this many tabs, checked side by side. */
-const TABS = 4;
-
-/** Opens popup `i` and every `TABS`th after it (one at a time), runs axe on each, and closes it. */
-async function openEach(page: Page, off: readonly string[], i: number): Promise<string[]> {
+/** Opens each dialog, menu and suggestion list in turn (one at a time), runs axe on it, and closes it. */
+async function openEach(page: Page, off: readonly string[], i = 0): Promise<string[]> {
   const openers = page.locator(POPUPS);
   if (i >= (await openers.count())) {
     return [];
@@ -53,43 +53,28 @@ async function openEach(page: Page, off: readonly string[], i: number): Promise<
   const found = await violations(page, off);
   await page.keyboard.press("Escape");
   await animationsDone(page);
-  return [...found.map((v) => `popup ${i}: ${v}`), ...(await openEach(page, off, i + TABS))];
-}
-
-/** Opens `path`, adding its console errors and uncaught exceptions to `errors`. */
-async function load(page: Page, path: string, errors: string[]): Promise<void> {
-  page.on("console", (m) => {
-    if (m.type() === "error") {
-      errors.push(`console error: ${m.text()} ${m.location().url}`);
-    }
-  });
-  page.on("pageerror", (e) => {
-    errors.push(`uncaught: ${e.message}`);
-  });
-  await page.goto(path);
-  await page.waitForLoadState("networkidle");
-  await animationsDone(page);
+  return [...found.map((v) => `popup ${i}: ${v}`), ...(await openEach(page, off, i + 1))];
 }
 
 for (const { path } of PAGES) {
   const off = pageDebt(path).axe ?? [];
-  test(`a11y ${path}`, async ({ context, page }) => {
+  test(`a11y ${path}`, async ({ page }) => {
     const errors: string[] = [];
-    await load(page, path, errors);
-    const popups = await page.locator(POPUPS).count();
+    page.on("console", (m) => {
+      if (m.type() === "error") {
+        errors.push(`console error: ${m.text()} ${m.location().url}`);
+      }
+    });
+    page.on("pageerror", (e) => {
+      errors.push(`uncaught: ${e.message}`);
+    });
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    await animationsDone(page);
     // One axe run per popup: a page with many needs longer than Playwright's 30 s.
-    test.setTimeout(30_000 + popups * 10_000);
+    test.setTimeout(30_000 + (await page.locator(POPUPS).count()) * 10_000);
     expect(await violations(page, off), "axe (closed)").toEqual([]);
-    const found = await Promise.all(
-      Array.from({ length: Math.min(TABS, popups) }, async (_, first) => {
-        const tab = first === 0 ? page : await context.newPage();
-        if (tab !== page) {
-          await load(tab, path, errors);
-        }
-        return openEach(tab, off, first);
-      }),
-    );
-    expect(found.flat(), "axe (popups open)").toEqual([]);
+    expect(await openEach(page, off), "axe (popups open)").toEqual([]);
     expect(errors, "console").toEqual([]);
   });
 }
