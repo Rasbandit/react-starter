@@ -23,6 +23,11 @@ const framed = <main>{alone}</main>;
 /** An error service that cannot be reached fails for each report; without an end that is a request storm. */
 const MOST_REPORTS = 20;
 
+/** A request the app itself cancelled went as planned: no error to report. */
+function isCancelled(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
 export function mount(page: ReactNode, { onError }: MountOptions = {}): void {
   const root = document.querySelector("#root");
   if (root === null) {
@@ -30,7 +35,7 @@ export function mount(page: ReactNode, { onError }: MountOptions = {}): void {
   }
   let reports = 0;
   const report = (error: unknown): void => {
-    if (reports >= MOST_REPORTS) {
+    if (reports >= MOST_REPORTS || isCancelled(error)) {
       return;
     }
     reports += 1;

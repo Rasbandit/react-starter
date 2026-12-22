@@ -33,24 +33,26 @@ function parsed(text: string): unknown {
   }
 }
 
-/** The reason in an error's body: text, or the first of these names that holds one. */
+/** A page (a proxy's "502 Bad Gateway"), not for people to read. By its text: many servers call plain text HTML too. */
+const PAGE = /^\s*<[!?a-z]/iu;
+
+/** The reason in an error's body: text, or the first of these names that holds one ("error" may only name the status). */
 function said(body: unknown): string | undefined {
   if (typeof body === "string") {
-    return body.trim() === "" ? undefined : body;
+    return body.trim() === "" || PAGE.test(body) ? undefined : body;
   }
   if (typeof body !== "object" || body === null) {
     return undefined;
   }
-  return ["error", "message", "detail", "title"]
+  return ["message", "detail", "error", "title"]
     .map((name) => said(Reflect.get(body, name)))
     .find((reason) => reason !== undefined);
 }
 
-/** What the server said went wrong, or the status. A page (a proxy's "502 Bad Gateway" HTML) is not for people to read. */
+/** What the server said went wrong, or the status. */
 function reasonOf(answer: Response, body: unknown): string {
-  const isPage = answer.headers.get("content-type")?.startsWith("text/html") === true;
   const status = answer.statusText === "" ? `HTTP ${answer.status}` : answer.statusText;
-  return (isPage ? undefined : said(body)) ?? status;
+  return said(body) ?? status;
 }
 
 /**

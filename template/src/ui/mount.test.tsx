@@ -56,6 +56,17 @@ test("reports what an event handler throws and a promise nobody caught", () => {
   expect(onError.mock.calls.flat()).toEqual([late, "offline"]);
 });
 
+test("a cancelled request is no error; one that timed out is", () => {
+  const onError = vi.fn<(error: unknown) => void>();
+  open("main", page, { onError });
+  const late = new DOMException("too slow", "TimeoutError");
+  for (const reason of [new DOMException("cancelled", "AbortError"), late]) {
+    fireEvent(globalThis.window, Object.assign(new Event("unhandledrejection"), { reason }));
+    fireEvent(globalThis.window, new ErrorEvent("error", { error: reason }));
+  }
+  expect(onError.mock.calls.flat()).toEqual([late, late]);
+});
+
 test("a hook that throws is not reported to itself", () => {
   const onError = vi.fn<(error: unknown) => void>().mockImplementation(() => {
     throw new Error("the reporter is down");

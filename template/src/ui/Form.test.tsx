@@ -45,7 +45,8 @@ test("says why the last try failed", () => {
   expect(screen.getByRole("alert").textContent).toBe("Sold out.");
 });
 
-test("a submit that fails says why, until the next try", async () => {
+test("a submit that fails says why, until the next try, and is reported once", async () => {
+  const report = vi.spyOn(globalThis, "reportError").mockReturnValue();
   const onSubmit = vi
     .fn<() => Promise<void>>()
     .mockRejectedValueOnce(new Error("Sold out."))
@@ -58,6 +59,7 @@ test("a submit that fails says why, until the next try", async () => {
   const form = screen.getByRole("form", { name: "New order" });
   fireEvent.submit(form);
   expect((await screen.findByRole("alert")).textContent).toBe("Sold out.");
+  expect(report.mock.calls).toEqual([[new Error("Sold out.")]]);
   fireEvent.submit(form);
   await vi.waitFor(() => {
     expect(screen.queryByRole("alert")).toBeNull();

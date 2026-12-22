@@ -61,6 +61,16 @@ test.each([
     }),
     "Bad Gateway",
   ],
+  [
+    "the text of a server that calls everything HTML",
+    new Response("Sold out.", { status: 409, headers: { "Content-Type": "text/html" } }),
+    "Sold out.",
+  ],
+  [
+    "the message, not the status's name beside it",
+    Response.json({ statusCode: 409, error: "Conflict", message: "Sold out." }, { status: 409 }),
+    "Sold out.",
+  ],
   ["plain text", new Response("too big", { status: 413 }), "too big"],
   ["the status", new Response(null, { status: 502, statusText: "Bad Gateway" }), "Bad Gateway"],
   ["the code when there is nothing else", new Response(null, { status: 500 }), "HTTP 500"],

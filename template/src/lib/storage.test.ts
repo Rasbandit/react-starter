@@ -52,6 +52,24 @@ test("another key has its own value, never the last one's", () => {
   expect(localStorage.getItem("b")).toBe("7");
 });
 
+test("a late save under the last key leaves this key's value alone when storage is blocked", () => {
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("blocked");
+  });
+  const { result, rerender } = renderHook(({ key }) => useStored(key, 1, readSize), {
+    initialProps: { key: "a" },
+  });
+  const saveLast = result.current[1];
+  rerender({ key: "b" });
+  act(() => {
+    result.current[1](5);
+  });
+  act(() => {
+    saveLast(3);
+  });
+  expect(result.current[0]).toBe(5);
+});
+
 test("remembers null, which is not the same as nothing stored", () => {
   localStorage.setItem("plan", "null");
   const { result } = renderHook(() => useStored<string | null>("plan", "basic", readPlan));

@@ -32,7 +32,8 @@ export function useStored<T>(
   }
   const store = useCallback(
     (next: T) => {
-      setHeld({ key, value: next });
+      // A save that comes late, under the last key, is not this key's value.
+      setHeld((last) => (last.key === key ? { key, value: next } : last));
       try {
         localStorage.setItem(key, JSON.stringify(next));
       } catch {
