@@ -839,7 +839,7 @@ printf '\n:root[data-theme="dark"] {\n  color-scheme: dark;\n}\n' >> "$tokens"
 { just config-check && just lint-css; } >"$log" 2>&1 || { cat "$log"; die "a theme switch that sets color-scheme on the root is refused"; }
 reset "$init"
 echo '{"theme": "no time"}' > debt.json
-rejects "tokens.css is half dark" just config-check; reset "$init"
+rejects "tokens.css is half dark" scripts/theme-check.sh; reset "$init"
 sed -i -E 's/light-dark\((oklch\([^)]*\)), oklch\([^)]*\)\)/\1/; s/color-scheme: light dark/color-scheme: light/' "$tokens"
 echo '{"theme": "no time"}' > debt.json
 rejects "origin/main has both themes" just config-check; reset "$init"
