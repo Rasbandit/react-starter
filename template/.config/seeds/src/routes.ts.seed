@@ -1,0 +1,5 @@
+// Project-owned: the address of every page of the app, once. The router takes its paths from here, and tests/pages.ts runs
+// the browser checks on each. A page with a parameter is written as the router does ("/orders/:id").
+export const ROUTES = ["/"] as const;
+
+export type Route = (typeof ROUTES)[number];

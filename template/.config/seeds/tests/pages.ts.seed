@@ -1,7 +1,16 @@
-// Project-owned: every page the browser checks visit (`just browser`). Add each new page here.
+// Project-owned: every page the browser checks visit (`just browser`): each route of src/routes.ts, then the pages that
+// are HTML files of their own.
+import { ROUTES, type Route } from "../src/routes";
 import type { PageCheck } from "./support/fit";
 
+/** What a route needs besides the default check: an example address for one with a parameter, `avoid`, `stops`. */
+const DETAILS: Partial<Record<Route, Partial<PageCheck>>> = {};
+
+function checkOf(path: Route): PageCheck {
+  return { path, box: "[data-fit]", ...DETAILS[path] };
+}
+
 export const PAGES: readonly PageCheck[] = [
-  { path: "/", box: "[data-fit]" },
+  ...ROUTES.map((path) => checkOf(path)),
   { path: "/gallery.html", box: "[data-fit]" },
 ];

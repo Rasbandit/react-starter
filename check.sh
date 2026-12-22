@@ -333,6 +333,24 @@ sed -i "s|\"default-src 'self'\",|\"default-src 'self'\",\n  \"style-src 'self' 
 rejects "leaves style-src open" just config-check; reset "$init"
 sed -i '/gallery.html/d' tests/pages.ts
 rejects "tests/pages.ts: add /gallery.html" just config-check; reset "$init"
+# Every route has a page: a router app cannot leave one out of the browser checks.
+sed -i 's|ROUTES = \["/"\]|ROUTES = ["/", "/orders/new", "/orders/:id"]|' src/routes.ts
+rejects "/orders/:id needs an example address" just config-check
+grep -q "route /orders/new" "$log" && { cat "$log"; die "config-check reported a route tests/pages.ts takes from the list"; }
+sed -i 's|= {};|= { "/orders/:id": { path: "/orders/7" } };|' tests/pages.ts
+just config-check >/dev/null || { just config-check; die "config-check rejected routes that all have a page"; }
+sed -i 's|"/orders/7"|"/orders/new"|' tests/pages.ts
+rejects "route /orders/:id (src/routes.ts) has no page" just config-check
+echo "ok: every route needs its own page in the browser checks"
+echo '{"pages": {"/orders/new": {"fit": true}}}' > debt.json
+rejects "route /orders/new is not on origin/main" just config-check
+reset "$init"
+printf 'import { Route } from "react-router";\n\nexport const orders = <Route path="/orders" />;\n' > src/router.tsx
+rejects 'route path "/orders" is spelled here' just config-check
+printf 'import { Route } from "react-router";\nimport { ROUTES } from "./routes";\n\nexport const pages = ROUTES.map((path) => <Route key={path} path={path} />);\nexport const rest = <Route path="*" />;\n' > src/router.tsx
+just config-check >/dev/null || { just config-check; die "config-check rejected a router that reads src/routes.ts"; }
+echo "ok: router code takes its paths from src/routes.ts"
+reset "$init"
 rm tests/pages.ts
 rejects "project files missing (run 'just setup'.*tests/pages.ts" just config-check
 scripts/seeds.sh >/dev/null
@@ -432,7 +450,7 @@ uvx copier copy --quiet --defaults --vcs-ref="$prev" -d project_name=demo "$here
   git add -A && LEFTHOOK=0 git commit -qm "chore: update from the starter"
   git update-ref refs/remotes/origin/main HEAD
   just build >/dev/null 2>&1 || { just build; die "the updated project does not build"; }
-  echo "ok: after copier update and just setup the project builds (seeded files: $(git show --name-only --format= HEAD -- src/styles tests/pages.ts .size-limit.json docs/taste.md public/favicon.svg | tr '\n' ' '))"
+  echo "ok: after copier update and just setup the project builds (seeded files: $(git show --name-only --format= HEAD -- src/styles src/routes.ts tests/pages.ts .size-limit.json docs/taste.md public/favicon.svg | tr '\n' ' '))"
   # The CHANGELOG's upgrade steps for files the project owns (config-check names them).
   if ! just config-check >"$log" 2>&1; then
     grep -q "vite.config.ts" "$log" || { cat "$log"; die "config-check failed on the updated project for another reason"; }

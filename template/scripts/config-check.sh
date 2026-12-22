@@ -15,6 +15,7 @@
 # - a page the build makes is missing from tests/pages.ts (the browser checks would skip it);
 # - `vite preview` sends no Content-Security-Policy, or one that allows inline or any-host scripts or styles: the
 #   browser checks would pass an app that breaks behind a strict policy;
+# - a route of src/routes.ts has no page in tests/pages.ts, or router code spells a path that belongs in src/routes.ts;
 # - package.json runs Vitest under `bun --bun` (jsdom does not load there), or the app has a
 #   client-side router and vite.config.ts keeps appType "mpa";
 # - a debt list (oxlint-debt.json, .prettierignore, debt.json) names a file `origin/main` does not
@@ -31,6 +32,7 @@ git ls-files -co --exclude-standard > "$lists/files"
   | xargs -r grep -nE '(eslint|oxlint|stylelint)-disable|@ts-(ignore|nocheck|expect-error)' || true; } > "$lists/suppressed"
 # Files on origin/main (paths relative to this folder); debt may only name these. None: no debt.
 git ls-tree -r --name-only origin/main > "$lists/old" 2>/dev/null || : > "$lists/old"
+git show origin/main:./src/routes.ts > "$lists/routes" 2>/dev/null || : > "$lists/routes"
 # Tracked files that .gitignore matches: oxlint, oxfmt and knip skip them, so they skip every gate.
 git ls-files -ci --exclude-standard > "$lists/hidden"
 export LISTS=$lists
@@ -112,6 +114,32 @@ script=$(cat <<'JS'
     const path = `/${page}`.replace(/index\.html$/, "");
     if (!listed.has(path)) errors.push(`tests/pages.ts: add ${path} (built from ${page}); the browser checks skip it`);
   }
+  // Each route of the app (src/routes.ts) has a page the browser checks open. A page counts for the most exact route that
+  // matches it, so /orders/new does not stand in for /orders/:id.
+  const { ROUTES: routes } = await import(`${process.cwd()}/src/routes.ts`);
+  const parts = (path) => path.split(/[?#]/)[0].split("/").filter(Boolean);
+  const isParam = (part) => /^[:$]/.test(part);
+  const matches = (route, path) => {
+    const [r, p] = [parts(route), parts(path)];
+    return r.length === p.length && r.every((part, i) => isParam(part) || part === p[i]);
+  };
+  const exact = (route) => parts(route).filter((part) => !isParam(part)).length;
+  const routeOf = (path) => routes.filter((r) => matches(r, path)).sort((a, b) => exact(b) - exact(a))[0];
+  const visited = new Set([...listed].map((path) => routeOf(path)));
+  for (const path of listed) {
+    if (parts(path).some(isParam)) errors.push(`tests/pages.ts: ${path} needs an example address (DETAILS: { "${path}": { path: "/..." } })`);
+  }
+  for (const route of routes) {
+    if (!visited.has(route)) errors.push(`tests/pages.ts: route ${route} (src/routes.ts) has no page; the browser checks skip it`);
+  }
+  for (const f of (await list("files")).filter((p) => /^src\/.*\.[jt]sx?$/.test(p) && !/\.test\./.test(p) && p !== "src/routes.ts")) {
+    const file = Bun.file(f);
+    const text = (await file.exists()) ? await file.text() : "";
+    if (!/from ["'](react-router|react-router-dom|wouter)["']/.test(text)) continue;
+    for (const [, a, b] of text.matchAll(/<Route\b[^>]*?\bpath=\{?["'`]([^"'`]+)|\bpath:\s*["'`]([^"'`]+)/g)) {
+      if ((a ?? b) !== "*") errors.push(`${f}: route path "${a ?? b}" is spelled here; list it in src/routes.ts and take it from there (the browser checks read that list)`);
+    }
+  }
   for (const f of coverage.exclude ?? []) {
     if (/[*?[{]/.test(f)) errors.push(`vite.config.ts: test.coverage.exclude lists exact files (entry points), not ${f}`);
   }
@@ -187,11 +215,17 @@ script=$(cat <<'JS'
   lists("stylelint", more.stylelint);
   lists("ui", more.ui, ["stylesheets", "imports", "colors", "elements"], false);
   // A page with browser debt: its HTML file must be on origin/main too ("/" is index.html).
+  const oldRoutes = await Bun.file(`${process.env.LISTS}/routes`).text();
   const pageKeys = { fit: "boolean", links: "boolean", axe: "list", html: "list", lighthouse: "list" };
   for (const [path, d] of Object.entries(more.pages ?? {})) {
     if (!listed.has(path)) errors.push(`debt.json: pages.${path} is not in tests/pages.ts`);
+    // A client-side route has no file of its own: origin/main's src/routes.ts must list it, if it has that list.
+    const route = path === "/" ? undefined : routeOf(path);
     const html = `${path.slice(1)}${path.endsWith("/") ? "index.html" : ""}`;
-    oldFile(`debt.json pages.${path}`, html, false);
+    if (route === undefined) oldFile(`debt.json pages.${path}`, html, false);
+    else if (old.has("src/routes.ts") && !oldRoutes.includes(`"${route}"`)) {
+      errors.push(`debt.json pages.${path}: route ${route} is not on origin/main; debt is only for pages that existed before (fix new code)`);
+    }
     for (const [k, v] of Object.entries(d)) {
       const ok = pageKeys[k] === "boolean" ? v === true : pageKeys[k] === "list" && Array.isArray(v) && v.length && v.every((x) => typeof x === "string" && x);
       if (!ok) errors.push(`debt.json: pages.${path}.${k}: use fit/links: true, or axe/html/lighthouse: [rule ids]`);

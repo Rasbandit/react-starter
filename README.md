@@ -27,6 +27,7 @@ Required checks on a new GitHub repo: after the first CI run, `scripts/require-c
 | UI kit rules: ui-sdk and stylesheets only in `src/ui`, every component in the gallery, no literal colors in code | `scripts/ui-check.sh` | `just ui-check` |
 | Bundle size budget (JS and CSS, brotli) | size-limit (`.size-limit.json`) | `just size` |
 | Section fit at 9 screen sizes, axe at WCAG 2.2 AAA (dialogs and suggestion lists open too), rendered HTML (html-validate), same-site links and fragments, console errors | Playwright in Chrome (`tests/`, pages in `tests/pages.ts`) | `just browser` |
+| Every route in `src/routes.ts` has a page the browser checks open, and router code takes its paths from there | `scripts/config-check.sh` | `just config-check` |
 | Performance budgets: Lighthouse scores, largest paint, layout shift, blocking time, page and script weight | Lighthouse CI (`.config/lighthouserc.json`) | `just lighthouse` |
 | Known vulnerabilities (high and critical), less a reasoned list | `bun audit` (`scripts/audit.sh`), in CI | `just audit` |
 | Secrets | gitleaks, on commit and in CI | lefthook / `just secrets` |
@@ -41,7 +42,7 @@ Claude Code: SessionStart prints `docs/shared-modules.md` and the UI components;
 `copier update` merges template changes into template-owned files and never touches project-owned ones, not even to recreate one the project deleted (`_skip_if_exists` and `_exclude` in `copier.yml`).
 
 - Template-owned: `.config/` (strict tsconfig and oxlint bases, knip base, jscpd, Playwright, Lighthouse budgets, package versions, ignore lines), `scripts/`, `justfile`, `lefthook.yml`, `.oxfmtrc.json`, `stylelint.config.mjs`, `src/ui/` (the UI kit and its gallery), `tests/support/`, `tests/*.spec.ts`, `gallery.html`, `.mcp.json`, `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.github/`.
-- Project-owned: `package.json`, `bun.lock`, `tsconfig.json`, `.oxlintrc.json` (bans, extra rules), `oxlint-debt.json`, `debt.json`, `.prettierignore`, `.gitignore` (`just setup` adds the lines of `.config/gitignore` it lacks), `.knip-suppressions.json`, `knip.config.ts`, `vite.config.ts`, `index.html`, `project.just`, `README.md`, `docs/brief.md`, `docs/taste.md`, `docs/shared-modules.md`, `.size-limit.json`, `tests/pages.ts`, `src/` except `src/ui/` (including `src/styles/tokens.css`), `public/`.
+- Project-owned: `package.json`, `bun.lock`, `tsconfig.json`, `.oxlintrc.json` (bans, extra rules), `oxlint-debt.json`, `debt.json`, `.prettierignore`, `.gitignore` (`just setup` adds the lines of `.config/gitignore` it lacks), `.knip-suppressions.json`, `knip.config.ts`, `vite.config.ts`, `index.html`, `project.just`, `README.md`, `docs/brief.md`, `docs/taste.md`, `docs/shared-modules.md`, `.size-limit.json`, `tests/pages.ts`, `src/` except `src/ui/` (including `src/routes.ts` and `src/styles/tokens.css`), `public/`.
 
 Project configs extend the template's bases, so a template update reaches them; `just config-check` fails if one turns a base option or rule off. `package.json` is project-owned, so a template update that adds or raises a package (tools in `.config/dev-deps.json`, React and ui-sdk in `.config/deps.json`) is applied by `just deps` (`just setup` runs it).
 
@@ -50,11 +51,33 @@ Project configs extend the template's bases, so a template update reaches them; 
 
 Skills (plugin `react-kit`): `project-kickoff` (brief, taste, tokens), `pick-palette`, `design-variants`, `add-component`, `new-screen`, `section-fit`, `visual-check`, `test-on-devices`, `profile-perf`, `new-module`, `promote-pattern`.
 
+## Pages, routes and a stub API
+`src/routes.ts` lists every address of the app once; `tests/pages.ts` turns each into a page for the browser checks (section fit, accessibility, HTML, links), and `just config-check` fails on a route without one. The checks and Lighthouse open the built app in `vite preview`, where no server runs, so an app with an API answers it there itself:
+
+```ts
+// vite.config.ts: the same demo answers in `vite dev` and `vite preview`
+import type { Connect, Plugin } from "vite";
+
+const orders = [{ id: 7, name: "Lamp" }];
+
+function stubApi(): Plugin {
+  const use = ({ middlewares }: { readonly middlewares: Connect.Server }): void => {
+    middlewares.use("/api/orders", (_request, response) => {
+      response.setHeader("Content-Type", "application/json");
+      response.end(JSON.stringify(orders));
+    });
+  };
+  return { name: "stub-api", configureServer: use, configurePreviewServer: use };
+}
+```
+
+Keep the answers fixed (no clock, no random values), so a check fails only when the page changed. Leave the plugin out when `vite dev` proxies to a real server.
+
 ## Adopt in an existing app (debt mode)
 Debt mode lets an existing app pass `just check` and the reusable CI on day one, without weakening any gate for new code: every debt list names exact files (or pages) that `origin/main` already has, and `just config-check` fails on a glob, a new file or an unknown entry.
 
 1. Commit everything. In the app's folder run `uvx copier copy --overwrite --exclude 'src/**' --exclude '!src/ui/**' gh:Rasbandit/react-starter .` (add `-d repo_subdir=<path>` in a monorepo). It never deletes or changes a project-owned file the app has (`package.json`, `src/`, `index.html`, `vite.config.ts`, `README.md`, `.gitignore`, ...; `check.sh` proves it); `--overwrite` only answers copier's prompt for template-owned files the app already has (`AGENTS.md`, `lefthook.yml`, ...), so check `git diff` for those.
-2. Wire the project files the template reads (`just config-check` lists what is still missing): `tsconfig.json` extends `./.config/tsconfig.base.json`; `.oxlintrc.json` extends the base and `./oxlint-debt.json`; `vite.config.ts` gets the template's `test.coverage` (`include: ["src/**"]`, and `exclude` lists the app's entry points by hand, such as `src/main.tsx`: exact files, no globs), `test.include` (any globs that leave out `tests/`, such as `src/**/*.test.{ts,tsx}` and `mock/**/*.test.ts`) and `build.rolldownOptions.input` (add `gallery.html`). An app with a client-side router (react-router) keeps `appType: "spa"`. Vitest runs under Node: a script with `bun --bun` breaks jsdom, so `just config-check` refuses it. The UI kit lands in `src/ui/` (an app with its own `src/ui/` moves it first).
+2. Wire the project files the template reads (`just config-check` lists what is still missing): `tsconfig.json` extends `./.config/tsconfig.base.json`; `.oxlintrc.json` extends the base and `./oxlint-debt.json`; `vite.config.ts` gets the template's `test.coverage` (`include: ["src/**"]`, and `exclude` lists the app's entry points by hand, such as `src/main.tsx`: exact files, no globs), `test.include` (any globs that leave out `tests/`, such as `src/**/*.test.{ts,tsx}` and `mock/**/*.test.ts`) `build.rolldownOptions.input` (add `gallery.html`) and `preview.headers` (the Content-Security-Policy production sends). An app with a client-side router (react-router) keeps `appType: "spa"`, lists its routes in `src/routes.ts` and takes them from there. Vitest runs under Node: a script with `bun --bun` breaks jsdom, so `just config-check` refuses it. The UI kit lands in `src/ui/` (an app with its own `src/ui/` moves it first).
 3. Run `just setup` (adds `src/styles/tokens.css`, `tests/pages.ts` and the other project files from `.config/seeds/`, and the template's lines to `.gitignore`), then fix what `just typecheck` reports: compiler options have no debt list. Type fixes count as changed lines for `just coverage-changed` (90% of changed lines must run in a test), so fix them with as few executable-line changes as you can and add tests where the gate asks.
 4. Remove suppression comments (`eslint-disable`, `@ts-expect-error`, ...; `just config-check` lists them), commit, and make sure `origin/main` has the app's files (debt is only for files it has). Then `just debt` writes each list:
    - `oxlint-debt.json`: each lint rule a file fails, off for that file only; `.knip-suppressions.json`: knip's findings.
