@@ -9,6 +9,7 @@ import {
 import { useMemo } from "react";
 import type { ButtonVariant } from "./Button";
 import { MenuLink } from "./Link";
+import { reported } from "./reported";
 import type { ControlSize } from "./scale";
 import "./button.css";
 import "./options.css";
@@ -55,7 +56,7 @@ function row(entry: MenuEntry) {
       data-ui="menu-item"
       destructive={entry.tone === "danger"}
       data-tone={entry.tone}
-      onSelect={entry.onSelect}
+      onSelect={reported(entry.onSelect)}
     >
       {entry.label}
     </MenuItem>

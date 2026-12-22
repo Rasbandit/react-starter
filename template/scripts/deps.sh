@@ -19,7 +19,9 @@ script=$(cat <<'JS'
   for (const [name, range] of Object.entries(want)) {
     const f = Bun.file(`node_modules/${name}/package.json`);
     const installed = (await f.exists()) ? (await f.json()).version : null;
-    if (!(name in have) || installed === null || !Bun.semver.satisfies(installed, range)) {
+    // Another package under the tool's name (npm:, file:, a repo) would pass for it.
+    const isOther = process.argv[1].endsWith("dev-deps.json") && /^(npm|file|link|git|github|https?|\.)|\//.test(have[name] ?? "");
+    if (!(name in have) || isOther || installed === null || !Bun.semver.satisfies(installed, range)) {
       console.log(`${name}@${range}`);
     }
   }
@@ -30,6 +32,11 @@ subfolder=$(sed -n "s/^repo_subdir: *['\"]\{0,1\}\([^'\"]*\).*/\1/p" .copier-ans
 [[ $subfolder != . ]] || subfolder=
 export SUBFOLDER=$subfolder
 status=0
+changed=$(jq -r --slurpfile tools .config/dev-deps.json '[(.patchedDependencies // {}), (.overrides // {}), (.resolutions // {})] | map(keys[]) | .[] | sub("(?<=.)@.*$"; "") | select(in($tools[0]))' package.json)
+if [[ -n $changed ]]; then
+  echo "package.json patches or overrides a tool that runs the gates; remove it: ${changed//$'\n'/ }" >&2
+  status=1
+fi
 if [[ -n $subfolder ]]; then
   if jq -e '.devDependencies.lefthook or .dependencies.lefthook' package.json >/dev/null; then
     if [[ ${1:-} == --check ]]; then

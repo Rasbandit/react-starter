@@ -50,8 +50,9 @@ export default {
   reportNeedlessDisables: true,
   reportInvalidScopeDisables: true,
   rules: {
-    // Light only for now (tokens.css sets color-scheme); a dark theme adds its tokens under this media query.
+    // Both themes live in the tokens (light-dark() in tokens.css), so no stylesheet asks which one is on.
     "a11y/media-prefers-color-scheme": null,
+    "media-feature-name-disallowed-list": ["prefers-color-scheme"],
     "a11y/media-prefers-reduced-motion": true,
     // OKLCH only, written only in tokens.css (its override below).
     "color-no-hex": true,
@@ -67,6 +68,7 @@ export default {
       "color",
       "oklch",
       "oklab",
+      "light-dark",
     ],
     "scale-unlimited/declaration-strict-value": [
       TOKEN_PROPERTIES,
@@ -111,6 +113,7 @@ export default {
         "function-disallowed-list": ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "color"],
         "scale-unlimited/declaration-strict-value": null,
         "projectwallace/no-unused-custom-properties": null,
+        "projectwallace/max-unique-colors": 80,
         "projectwallace/max-declarations-per-rule": null,
         "projectwallace/max-average-declarations-per-rule": null,
       },

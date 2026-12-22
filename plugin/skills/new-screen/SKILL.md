@@ -6,7 +6,8 @@ description: Add a page or screen section from existing src/ui components. Use w
 1. Read `docs/brief.md`, `docs/taste.md` and the gallery.
 2. Build it from `src/ui` components only: `Section` (with `label`, and `height="screen"` for a screen that must fit), `Stack` and `Row` for layout, then content components. No raw elements, `className` or `style` (`just lint`).
 3. Something missing: a variant or component in the starter's `src/ui` (skills: `add-component`, `promote-pattern`), never a local workaround.
-4. A new page: an HTML entry beside `index.html`, its entry in `build.rolldownOptions.input` (`vite.config.ts`) and in `tests/pages.ts`.
+4. A new page: with a client-side router, its address in `src/routes.ts` and its screen in the router's `Record<Route, ...>` (a parameter also needs an example address in `tests/pages.ts`). Without one, an HTML entry beside `index.html`, in `build.rolldownOptions.input` (`vite.config.ts`) and in `tests/pages.ts`.
+   Data from a server: answer it in the stub API plugin too, so the browser checks see the page filled.
 5. Run `just check`, then `visual-check`.
 
 ## Writing for people

@@ -14,6 +14,7 @@ _exclude:
   - .DS_Store
   - "{% if _copier_operation == 'update' %}package.json{% endif %}"
   - "{% if _copier_operation == 'update' %}bun.lock{% endif %}"
+  - "{% if _copier_operation == 'update' %}bunfig.toml{% endif %}"
   - "{% if _copier_operation == 'update' %}tsconfig.json{% endif %}"
   - "{% if _copier_operation == 'update' %}.oxlintrc.json{% endif %}"
   - "{% if _copier_operation == 'update' %}oxlint-debt.json{% endif %}"
@@ -36,6 +37,7 @@ _exclude:
 _skip_if_exists:
   - package.json
   - bun.lock
+  - bunfig.toml
   - tsconfig.json
   - .oxlintrc.json
   - oxlint-debt.json

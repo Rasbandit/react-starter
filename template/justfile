@@ -11,16 +11,20 @@ setup:
     scripts/deps.sh
     scripts/seeds.sh
     just skills
-    @if [ -z "$(git rev-parse --show-prefix)" ]; then lefthook install; else echo "git hooks: add this app's lefthook.yml to 'extends' in the repo root's lefthook.yml, then run lefthook install there"; fi
+    @if [ -z "$(git rev-parse --show-prefix)" ]; then lefthook install; else scripts/wiring-check.sh || echo "just wire adds the missing root files"; fi
+
+# Once per repo: where CI runs (GitHub variables) and the git hooks. Shows the changes and asks first.
+setup-repo *args:
+    scripts/setup-repo.sh {{args}}
 
 check: check-code check-browser check-lighthouse
 
 # CI runs `check-code`, `check-browser` and `check-lighthouse` as three parallel jobs (the starter's react-ci.yml).
-check-code: deps-check config-check fmt-check typecheck lint lint-css ui-check test coverage-changed unused dup
+check-code: deps-check licenses config-check wiring fmt-check typecheck lint lint-css ui-check test coverage-changed unused dup
 
 check-browser: build size browser
 
-# Lighthouse on its own machine: a browser test running beside it would change what it measures.
+# Lighthouse on its own: a browser test or a build running beside it on the same machine changes what it measures.
 check-lighthouse: build lighthouse
 
 # Add or raise the template's tools in package.json (.config/dev-deps.json).
@@ -30,10 +34,28 @@ deps:
 deps-check:
     scripts/deps.sh --check
 
+# The packages the app ships have licenses that only ask for a notice (`just build` writes the notices).
+licenses:
+    scripts/licenses.sh
+
 # Project configs still extend the template's strict bases, and the project files the template needs exist.
 config-check:
     scripts/seeds.sh --check
     scripts/config-check.sh
+    scripts/theme-check.sh
+
+# Something runs these gates: the git hooks, CI at the starter commit this app came from and, for an app in a subfolder,
+# the repo root's lefthook.yml, Dependabot and Claude Code settings.
+wiring:
+    scripts/wiring-check.sh
+
+# Template-owned files are the starter's, or debt.json says why not. Needs uv and the network; CI runs it.
+drift:
+    scripts/drift-check.sh
+
+# Add the root files a subfolder app needs, from .config/root/. Never changes one that exists.
+wire:
+    scripts/wiring-check.sh --write
 
 fmt:
     oxfmt .
@@ -78,6 +100,7 @@ dup:
 
 build:
     vite build
+    scripts/licenses.sh --notices dist/third-party-notices.txt
 
 # Bundle size budget of the built app (.size-limit.json). Run `just build` first.
 size:

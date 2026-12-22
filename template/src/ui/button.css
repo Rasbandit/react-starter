@@ -83,8 +83,12 @@
   background: var(--color-danger-hover);
 }
 
-[data-ui="button"][data-disabled],
-[data-ui="button"][data-pending] {
+/* Off, but still readable: quiet colors and a dashed edge, not a see-through button. Over the hover rules above. */
+[data-ui="button"][data-variant][data-disabled],
+[data-ui="button"][data-variant][data-pending] {
+  border-color: var(--color-input);
+  border-style: dashed;
+  background: var(--color-secondary);
+  color: var(--color-muted-foreground);
   cursor: not-allowed;
-  opacity: 0.6;
 }

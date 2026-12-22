@@ -1,0 +1,9 @@
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 3 }
+    commit-message: { prefix: build, include: scope } # build(deps): bump ...
+    groups: { actions: { patterns: ["*"] } }
+    # react-ci.yml is pinned to the starter commit the project was rendered from; `copier update` moves both together.
+    ignore:
+      - dependency-name: "{{ starter_repo }}*"

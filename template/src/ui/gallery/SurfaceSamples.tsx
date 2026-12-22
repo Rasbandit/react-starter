@@ -3,6 +3,7 @@ import { Button } from "../Button";
 import { Card } from "../Card";
 import { Heading } from "../Heading";
 import { Row } from "../Row";
+import { Section } from "../Section";
 import { Stack } from "../Stack";
 import { type TabItem, Tabs } from "../Tabs";
 import { Text } from "../Text";
@@ -21,7 +22,7 @@ const cardActions = (
 export function SurfaceSamples() {
   return (
     <Stack gap="sm">
-      <Heading level={2}>Card, Badge, Tabs</Heading>
+      <Heading level={2}>Card, Badge, Tabs, Section</Heading>
       <Card title="Card title">
         <Text>Card content.</Text>
         <Row>
@@ -45,6 +46,9 @@ export function SurfaceSamples() {
         <Text>Actions sit beside the title and wrap under it on a narrow screen.</Text>
       </Card>
       <Tabs label="Account settings" items={tabs} />
+      <Section label="Section sample" width="text">
+        <Text>A Section pads a block of the page and gives it a width.</Text>
+      </Section>
     </Stack>
   );
 }

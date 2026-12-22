@@ -1,5 +1,6 @@
 import { Button as Base } from "@ui-sdk/react/button";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
+import { reported } from "./reported";
 import type { ControlSize } from "./scale";
 import "./button.css";
 
@@ -27,8 +28,13 @@ export function Button({
   size = "md",
   type = "button",
   label,
+  onClick,
   ...rest
 }: ButtonProps) {
+  const press = useMemo(
+    () => (onClick === undefined ? {} : { onClick: reported(onClick) }),
+    [onClick],
+  );
   return (
     <Base
       data-ui="button"
@@ -37,6 +43,7 @@ export function Button({
       type={type}
       aria-label={label}
       {...rest}
+      {...press}
     >
       {children}
     </Base>

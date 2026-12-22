@@ -10,11 +10,14 @@ test("shows each component group under its own heading", () => {
   expect(groups).toEqual([
     "Heading, Text, Link, Code",
     "Button, Dialog, Menu, Row, Toasts",
-    "Card, Badge, Tabs",
+    "Card, Badge, Tabs, Section",
     "Card with actions",
     "Callout, Progress, Spinner",
+    "LoadView, ErrorScreen",
+    "This page stopped working",
     "Table, List, Disclosure",
     "TextField, NumberField, SelectField, Autocomplete, FileField, Switch",
+    "Form",
     "Checkbox, CheckboxGroup, RadioGroup, SegmentedControl, Slider, Fieldset",
   ]);
 });
@@ -49,7 +52,9 @@ test("switches tab panels", () => {
 
 test("frames the page with banner, nav and main landmarks, the current page marked", () => {
   render(<Gallery />);
-  expect(screen.getByRole("banner")).toBeDefined();
+  // The page's own header follows; Testing Library reads that one as a banner too, browsers do not (it is in a section).
+  const [bar] = screen.getAllByRole("banner");
+  expect(bar?.textContent).toContain("Gallery");
   expect(screen.getByRole("main")).toBeDefined();
   const nav = screen.getByRole("navigation", { name: "Gallery sections" });
   expect(within(nav).getByRole("link", { name: "Menus" }).getAttribute("aria-current")).toBe(

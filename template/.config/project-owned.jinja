@@ -1,0 +1,6 @@
+{%- set config %}{% include 'copier.yml' %}{% endset -%}
+# Paths that are the project's, in order, the last match wins (from the starter's copier.yml). Everything else the
+# starter renders is template-owned: scripts/drift-check.sh compares it.
+{% for path in (config | from_yaml)._skip_if_exists -%}
+{{ path }}
+{% endfor -%}

@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
 import { AppShell } from "../AppShell";
-import { Heading } from "../Heading";
 import { Link } from "../Link";
 import { Menu, type MenuEntry } from "../Menu";
 import { notify } from "../notify";
-import { Section } from "../Section";
+import { Page } from "../Page";
 import { Text } from "../Text";
 import { Toasts } from "../Toasts";
 
@@ -40,19 +39,22 @@ const actions = (
     <Menu trigger="Ada" heading="Ada Lovelace" items={account} size="sm" />
   </>
 );
+const lead = "Every shared component and variant. Every block is a Stack on one Page.";
+const home = { href: "/", label: "Start page" };
+const top = (
+  <Link href="#buttons" variant="outline" size="sm">
+    See the actions
+  </Link>
+);
 const footer = <Text variant="small">AppShell: brand, nav, actions, main and this footer.</Text>;
 
 /** The gallery page's frame: an AppShell around one Section, and the Toasts region. */
 export function GalleryShell({ children }: { readonly children: ReactNode }) {
   return (
     <AppShell brand={brand} nav={nav} navLabel="Gallery sections" actions={actions} footer={footer}>
-      <Section label="Gallery" width="text">
-        <Heading level={1}>Gallery</Heading>
-        <Text variant="lead">
-          Every shared component and variant. Every block is a Stack in one Section.
-        </Text>
+      <Page title="Gallery" lead={lead} width="text" back={home} actions={top}>
         {children}
-      </Section>
+      </Page>
       <Toasts />
     </AppShell>
   );

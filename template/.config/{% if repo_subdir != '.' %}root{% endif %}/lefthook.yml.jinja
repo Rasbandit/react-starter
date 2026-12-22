@@ -1,0 +1,4 @@
+# Git reads hooks from the repo root only. The app's jobs run on its own files; a job here with the name of one of its
+# jobs (gitleaks, commit-msg) merges with it, so it runs once. Then: lefthook install
+extends:
+  - {{ repo_subdir }}/lefthook.yml

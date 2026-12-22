@@ -6,28 +6,38 @@
 # `source` all others. CI runs the halves side by side (.github/workflows/ci.yml); no argument runs both.
 set -euo pipefail
 part=${1:-all}
+# The fixtures commit without git hooks; `just wiring` checks for installed hooks outside CI only (section 12b).
+export CI=true
 case $part in all | source | browser) ;; *) echo "usage: ./check.sh [source|browser]" >&2; exit 2 ;; esac
 runs() { [[ $part == all || $part == "$1" ]]; }
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 [[ -n ${KEEP:-} ]] || trap 'rm -rf "$tmp"' EXIT
 out=$tmp/app
-shellcheck "$here"/check.sh "$here"/template/scripts/*.sh "$here"/template/.claude/hooks/*.sh
+shellcheck "$here"/check.sh "$here"/bump-tools.sh "$here"/template/scripts/*.sh "$here"/template/.claude/hooks/*.sh
 actionlint "$here"/.github/workflows/*.yml
 jq -e . "$here"/.claude-plugin/marketplace.json "$here"/plugin/.claude-plugin/plugin.json >/dev/null
 die() { echo "FAIL: $*" >&2; exit 1; }
 # typos (the rust-starter's spell check, often at a monorepo's root) reads "styl" as a typo.
 grep -rnw 'styl' "$here"/template && die "template spells 'styl', which typos flags at a monorepo root"
-# Every reusable job has a runner class: heavy (check builds and runs browsers) or light. A job
-# with no class is a bug: it ignores the project's runners.
+# Every reusable job has a runner class: heavy (check builds and runs browsers), lighthouse (its own, else heavy) or
+# light. A job with no class is a bug: it ignores the project's runners. In a private repo a job whose class names no
+# runner fails while GitHub evaluates runs-on (fromJSON on text that is not JSON), before a paid machine starts.
 ci="$here/.github/workflows/react-ci.yml"
+unset_error="fromJSON(format('Set-the-repository-variables-RUNNER_HEAVY-and-RUNNER_LIGHT{0}', ''))"
+# Not head.repo.fork: head.repo is null once the fork is deleted, and null would pick our runners.
+fork="github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest'"
 for job in $(yq '.jobs | keys | .[]' "$ci"); do
-  case $job in check | browser | lighthouse) class=heavy ;; *) class=light ;; esac
-  # Not head.repo.fork: head.repo is null once the fork is deleted, and null would pick our runners.
-  [[ $(yq "explode(.) | .jobs.$job.runs-on" "$ci") == "\${{ github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || fromJSON(inputs.runs-on-$class || '\"ubuntu-latest\"') }}" ]] \
-    || die "react-ci.yml job $job does not take its runner from inputs.runs-on-$class with the fork guard"
+  case $job in
+    check | browser) runner=inputs.runs-on-heavy; value=$runner ;;
+    lighthouse) value="inputs.runs-on-lighthouse || inputs.runs-on-heavy"; runner="($value)" ;;
+    *) runner=inputs.runs-on-light; value=$runner ;;
+  esac
+  want="\${{ github.event.repository.visibility != 'public' && !$runner && $unset_error || $fork || $runner == 'ubuntu-latest' && 'ubuntu-latest' || fromJSON($value || '\"ubuntu-latest\"') }}"
+  [[ $(yq "explode(.) | .jobs.$job.runs-on" "$ci") == "$want" ]] \
+    || die "react-ci.yml job $job does not take its runner from $value with the unset and fork guards"
 done
-echo "ok: react-ci.yml check, browser and lighthouse run on inputs.runs-on-heavy, the rest on inputs.runs-on-light, forks on ubuntu-latest"
+echo "ok: react-ci.yml check and browser run on runs-on-heavy, lighthouse on runs-on-lighthouse or heavy, the rest on runs-on-light; forks on ubuntu-latest; a private repo without runners fails"
 # Public and network-neutral: a project's CI profile (runners, mirrors, caches) lives in the
 # project and reaches these workflows only as inputs. No LAN address or LAN_* variable here.
 lan=$(git -C "$here" ls-files -z | grep -zv -e '\.md$' -e '^check\.sh$' | (cd "$here" && xargs -0 grep -nIE '10\.0\.20\.[0-9]|(^|[^A-Za-z0-9_])LAN_[A-Z]' --)) \
@@ -46,8 +56,9 @@ render() { # render DEST [copier -d args]
 render "$out"
 cd "$out"
 { grep -qF "runs-on-heavy: \${{ vars.RUNNER_HEAVY }}" .github/workflows/ci.yml \
+  && grep -qF "runs-on-lighthouse: \${{ vars.RUNNER_LIGHTHOUSE }}" .github/workflows/ci.yml \
   && grep -qF "runs-on-light: \${{ vars.RUNNER_LIGHT }}" .github/workflows/ci.yml; } \
-  || die "the rendered ci.yml does not pass the runners from RUNNER_HEAVY and RUNNER_LIGHT"
+  || die "the rendered ci.yml does not pass the runners from RUNNER_HEAVY, RUNNER_LIGHTHOUSE and RUNNER_LIGHT"
 actionlint .github/workflows/ci.yml
 git init -q -b main
 bun install --silent
@@ -102,6 +113,17 @@ echo "== 4 shared-module ban (settings only in src/config.ts)"
 add 'export const name = import.meta.env.VITE_APP_NAME;' src/App.tsx
 rejects "restricted" just lint; reset "$init"
 
+add $'export async function load(): Promise<Response> {\n  return await fetch("/api/orders");\n}' src/orders.ts
+rejects "Ask a server through request()" just lint; reset "$init"
+add $'export async function load(): Promise<Response> {\n  return await globalThis.fetch("/api/orders");\n}' src/orders.ts
+rejects "globalThis.fetch" just lint; reset "$init"
+add $'export const size = localStorage.getItem("size");' src/orders.ts
+rejects "useStored() in src/lib/storage.ts" just lint; reset "$init"
+add $'import { request } from "./lib/http";\n\nexport function load(): Promise<string> {\n  return request("/api/orders", String);\n}' src/orders.ts
+just lint >/dev/null || die "lint rejected a request through src/lib/http.ts"
+echo "ok: fetch and localStorage only in their modules"
+reset "$init"
+
 echo "== 4b CI's jobs together run every gate of just check"
 gates() { just --dry-run "$@" 2>&1 | sort -u; }
 [[ $(gates check) == "$(gates check-code check-browser check-lighthouse)" ]] || die "just check runs a gate that no CI job runs"
@@ -111,6 +133,51 @@ for job in "check check-code" "browser check-browser" "lighthouse check-lighthou
   grep -qx "just $recipe" <<< "$steps" || die "react-ci.yml job $name does not run just $recipe"
 done
 echo "ok: react-ci.yml runs just check's gates in three jobs"
+
+echo "== 4c the starter's own lint rules"
+# shellcheck disable=SC2016 # TypeScript template strings, not the shell's
+{
+items() { printf 'import { request } from "./lib/http";\n\nexport function load(ids: readonly string[]): Promise<string>[] {\n%s\n}\n' "$1" > src/orders.ts; }
+items '  return ids.map((id) => request(`/api/orders/${id}`, String));'
+rejects "One request per item" just lint
+items '  const all: Promise<string>[] = [];
+  for (const id of ids) {
+    all.push(request(`/api/orders/${id}`, String));
+  }
+  return all;'
+rejects "One request per item" just lint
+items '  return [request(`/api/orders?ids=${ids.join(",")}`, String)];'
+just lint >/dev/null || die "lint rejected one request for many items"
+# What a loop runs over is asked for once.
+printf 'import { request } from "./lib/http";\n\nexport async function load(show: (id: string) => void): Promise<void> {\n  for (const id of await request("/api/orders", () => ["1"])) {\n    show(id);\n  }\n}\n' > src/orders.ts
+just lint >/dev/null || die "lint rejected the one request a loop runs over"
+}
+rm src/orders.ts
+row() { printf 'import { request } from "./lib/http";\nimport { Button } from "./ui/Button";\nimport { Row } from "./ui/Row";\nimport { Stack } from "./ui/Stack";\n\nexport function Orders({ ids }: { readonly ids: readonly string[] }) {\n  return (\n%s\n  );\n}\n' "$1" > src/Orders.tsx; }
+# A handler made for each item sends one request when a person clicks.
+row '    <Stack>
+      <Row>
+        {ids.map((id) => (
+          <Button key={id} onClick={() => void request(id, String)}>
+            {id}
+          </Button>
+        ))}
+      </Row>
+      <Button>All</Button>
+    </Stack>'
+{ just lint || true; } >"$log" 2>&1
+grep -q "kit(" "$log" && { cat "$log"; die "the starter's lint rules reject a click handler per item, or two blocks in a Stack"; }
+row '    <Stack gap="md">
+      <Row>
+        <Button onClick={() => void request(ids.join(), String)}>All</Button>
+      </Row>
+    </Stack>'
+rejects "This Stack lays out one Row" just lint
+reset "$init"
+sed -i 's/screen.getByRole("main")/screen.getByTestId("main")/' src/ui/mount.test.tsx
+rejects "Find it the way a person does" just lint
+reset "$init"
+echo "ok: no request per item, no lone Row in a Stack, no test ids; a click handler per item is fine"
 
 echo "== 5 tests"
 sed -i 's/toBe("demo")/toBe("other")/' src/App.test.tsx
@@ -193,8 +260,10 @@ sed -i 's|    setupFiles: \[".config/vitest.setup.ts"\],||' vite.config.ts
 fails=0
 for seed in 1 2 3 4; do node_modules/.bin/vitest run src/leaves.test.ts src/sees.test.tsx --maxWorkers=1 --sequence.shuffle.files --sequence.seed="$seed" >"$log" 2>&1 || fails=$((fails + 1)); done
 ((fails)) || die "fixture: without the setup file nothing leaked, so the check above proves nothing"
-rejects 'isolate false needs ".config/vitest.setup.ts"' just config-check
-echo "ok: the setup file keeps test files apart, and config-check refuses isolate: false without it"
+rejects 'test.setupFiles must list ".config/vitest.setup.ts"' just config-check
+sed -i '/isolate: false/d' vite.config.ts
+rejects 'test.setupFiles must list ".config/vitest.setup.ts"' just config-check
+echo "ok: the setup file keeps test files apart, and config-check refuses an app without it"
 reset "$init"
 
 echo "== 6 changed-line coverage"
@@ -257,6 +326,10 @@ jq '.rules["typescript/no-explicit-any"] = "off"' .oxlintrc.json > x.json && mv 
 rejects "no-explicit-any is denied" just config-check; reset "$init"
 jq '.overrides += [{"files": ["src/**"], "rules": {"typescript/no-explicit-any": "off"}}]' .oxlintrc.json > x.json && mv x.json .oxlintrc.json
 rejects "override turns off" just config-check; reset "$init"
+for alias in no-explicit-any @typescript-eslint/no-explicit-any; do # oxlint takes these for typescript/no-explicit-any
+  jq --arg rule "$alias" '.overrides += [{"files": ["src/**"], "rules": {($rule): "off"}}]' .oxlintrc.json > x.json && mv x.json .oxlintrc.json
+  rejects "override turns off or loosens $alias" just config-check; reset "$init"
+done
 jq '.overrides = [{"files": ["src/**"], "rules": {"eslint/no-console": "off"}}]' oxlint-debt.json > x.json && mv x.json oxlint-debt.json
 rejects "exact files" just config-check; reset "$init"
 jq '.extends = ["./.config/oxlint.base.json"]' .oxlintrc.json > x.json && mv x.json .oxlintrc.json
@@ -327,8 +400,38 @@ echo "ok: config-check handles an app with 4000 files"
 reset "$init"
 sed -i 's|input: \["index.html", "gallery.html"\]|input: ["index.html"]|' vite.config.ts
 rejects "must list gallery.html" just config-check; reset "$init"
+sed -i '/preview: { headers/d' vite.config.ts
+rejects "preview.headers needs a Content-Security-Policy" just config-check; reset "$init"
+sed -i "s|\"default-src 'self'\",|\"default-src 'self'\",\n  \"style-src 'self' 'unsafe-inline'\",|" vite.config.ts
+rejects "leaves style-src open" just config-check; reset "$init"
+for open in "style-src-elem 'self' 'unsafe-inline'" "script-src 'self' https://*" "script-src 'self' data:" "script-src 'self' 'UNSAFE-INLINE'; script-src 'self'"; do
+  sed -i "s|\"default-src 'self'\",|\"default-src 'self'\",\n  \"$open\",|" vite.config.ts
+  rejects "leaves ${open%% *} open" just config-check; reset "$init"
+done
+sed -i "s|\"default-src 'self'\",|\"default-src 'self'\",\n  \"script-src 'self' 'wasm-unsafe-eval' https://cdn.example.com\",|" vite.config.ts
+just config-check >/dev/null || die "config-check refused a policy that names one host"
+echo "ok: the preview policy is read as a browser reads it"
+reset "$init"
 sed -i '/gallery.html/d' tests/pages.ts
 rejects "tests/pages.ts: add /gallery.html" just config-check; reset "$init"
+# Every route has a page: a router app cannot leave one out of the browser checks.
+sed -i 's|ROUTES = \["/"\]|ROUTES = ["/", "/orders/new", "/orders/:id"]|' src/routes.ts
+rejects "/orders/:id needs an example address" just config-check
+grep -q "route /orders/new" "$log" && { cat "$log"; die "config-check reported a route tests/pages.ts takes from the list"; }
+sed -i 's|= {};|= { "/orders/:id": { path: "/orders/7" } };|' tests/pages.ts
+just config-check >/dev/null || die "config-check rejected routes that all have a page"
+sed -i 's|"/orders/7"|"/orders/new"|' tests/pages.ts
+rejects "route /orders/:id (src/routes.ts) has no page" just config-check
+echo "ok: every route needs its own page in the browser checks"
+echo '{"pages": {"/orders/new": {"fit": true}}}' > debt.json
+rejects "route /orders/new is not on origin/main" just config-check
+reset "$init"
+printf 'import { Route } from "react-router";\n\nexport const orders = <Route path="/orders" />;\n' > src/router.tsx
+rejects 'route path "/orders" is spelled here' just config-check
+printf 'import { Route } from "react-router";\nimport { ROUTES } from "./routes";\n\nexport const pages = ROUTES.map((path) => <Route key={path} path={path} />);\nexport const rest = <Route path="*" />;\n' > src/router.tsx
+just config-check >/dev/null || die "config-check rejected a router that reads src/routes.ts"
+echo "ok: router code takes its paths from src/routes.ts"
+reset "$init"
 rm tests/pages.ts
 rejects "project files missing (run 'just setup'.*tests/pages.ts" just config-check
 scripts/seeds.sh >/dev/null
@@ -337,6 +440,84 @@ echo "ok: a missing project file fails config-check and seeds.sh restores it"
 reset "$init"
 echo 'export default {};' > vitest.config.ts
 rejects "vitest.config.ts: lint config lives" just config-check; reset "$init"
+# Each of these wins over the file the gates are kept in.
+for other in vite.config.js knip.json src/.oxfmtrc.json .size-limit.js; do
+  echo '{}' > "$other"
+  rejects "$other: lint config lives" just config-check; reset "$init"
+done
+for tool in size-limit stylelint; do
+  jq --arg tool "$tool" '.[$tool] = {}' package.json > x.json && mv x.json package.json
+  rejects "\"$tool\" replaces the tool's own config file" just config-check; reset "$init"
+done
+printf 'process.exit(0);\n' > quit.ts
+printf 'preload = ["./quit.ts"]\n%s\n' "$(cat bunfig.toml)" > x.toml && mv x.toml bunfig.toml
+rejects "preload runs before every check" just config-check; reset "$init"
+echo "ok: no second config file, no config in package.json, nothing preloaded into the checks"
+
+for comment in '/* v8 ignore next */' '/* istanbul ignore next */' '// jscpd:ignore-start' '// prettier-ignore' '// oxfmt-ignore' '/** @public */'; do
+  add "$comment" src/config.ts
+  rejects "suppression comment" just config-check; reset "$init"
+done
+add '<!-- [html-validate-disable-next no-inline-style] -->' index.html
+rejects "suppression comment" just config-check; reset "$init"
+add "| Money | \`src/lib/money.ts\` | review |" docs/shared-modules.md
+rejects "names src/lib/money.ts, which does not exist" just config-check; reset "$init"
+sed -i '/src\/lib\/storage.ts/d' docs/shared-modules.md
+rejects "needs a row for src/lib/storage.ts" just config-check; reset "$init"
+echo "ok: every kind of ignore comment fails, and the table of shared modules matches the code"
+
+sed -i '0,/"limit": "/s/"limit": "[^"]*"/"limit": "900 kB"/' .size-limit.json
+name=$(jq -r '.[0].name' .size-limit.json)
+rejects "is looser than on origin/main (170 kB -> 900 kB)" just config-check
+jq --arg name "$name" '.limits[$name] = {limit: "900 kB", reason: "a map"}' debt.json > x.json && mv x.json debt.json
+just config-check >/dev/null || die "config-check rejected a looser budget with its reason"
+sed -i '0,/900 kB/s//950 kB/' .size-limit.json
+rejects "170 kB -> 950 kB" just config-check; reset "$init"
+jq '.[1:]' .size-limit.json > x.json && mv x.json .size-limit.json
+rejects "170 kB -> none" just config-check; reset "$init"
+sed -i '0,/"limit": "/s/"limit": "[^"]*"/"limit": "100000 B"/' .size-limit.json
+just config-check >/dev/null || die "config-check rejected a tighter budget"; reset "$init"
+sed -i 's/"minScore": 0.9/"minScore": 0.1/' .config/lighthouserc.json
+rejects 'categories:performance" is looser' just config-check; reset "$init"
+echo "ok: a budget only gets looser with a reason, for exactly that value"
+
+echo "== 11b template-owned files are the starter's"
+fresh=$tmp/fresh
+mkdir -p "$fresh" && git archive "$init" | tar -x -C "$fresh" # what a render gives
+"$fresh/scripts/drift-check.sh" "$fresh" >/dev/null || die "drift-check rejected a clean project"
+add '// mine' src/App.tsx
+"$fresh/scripts/drift-check.sh" "$fresh" >/dev/null || die "drift-check compared a project-owned file"
+add '/* mine */' src/ui/base.css
+rejects "src/ui/base.css is template-owned and differs" "$fresh/scripts/drift-check.sh" "$fresh"
+jq '.drift["src/ui/base.css"] = "our own reset"' debt.json > x.json && mv x.json debt.json
+"$fresh/scripts/drift-check.sh" "$fresh" >/dev/null 2>&1 || die "drift-check rejected a difference with its reason"
+just config-check >/dev/null || die "config-check does not know debt.json's drift"
+git checkout -q src/ui/base.css
+rejects "is the starter's again" "$fresh/scripts/drift-check.sh" "$fresh"; reset "$init"
+rm scripts/ui-check.sh
+rejects "scripts/ui-check.sh is template-owned and missing" "$fresh/scripts/drift-check.sh" "$fresh"; reset "$init"
+echo 'set shell := ["true"]' >> project.just
+echo 'export const wrong: number = "x";' > src/wrong.ts
+just typecheck >/dev/null || die "fixture: just did not take the setting from project.just"
+rejects "project.just changes just's settings" "$fresh/scripts/drift-check.sh" "$fresh"; reset "$init"
+printf 'export BUN_OPTIONS := "--preload ./quit.ts"\n' >> project.just
+rejects "project.just changes just's settings" "$fresh/scripts/drift-check.sh" "$fresh"; reset "$init"
+printf '\nstub_port := "8080"\n\n# Start the stub.\nstub:\n    bun stub.ts {{stub_port}}\n' >> project.just
+"$fresh/scripts/drift-check.sh" "$fresh" >/dev/null || die "drift-check rejected a recipe of the project"; reset "$init"
+printf 'export function Promo() {\n  return <div>Sale</div>;\n}\n' > src/ui/gallery/Promo.tsx
+rejects "src/ui/gallery/Promo.tsx is not the starter's" "$fresh/scripts/drift-check.sh" "$fresh"; reset "$init"
+printf 'process.exit(0);\n' > quit.ts
+printf 'preload = ["./quit.ts"]\n%s\n' "$(cat bunfig.toml)" > x.toml && mv x.toml bunfig.toml
+rm scripts/ui-check.sh
+rejects "scripts/ui-check.sh is template-owned and missing" "$fresh/scripts/drift-check.sh" "$fresh"; reset "$init"
+# The CI step's own commands, on this checkout of the starter.
+step=$(yq '.jobs.check.steps[] | select(.name == "Template-owned*") | .run' "$ci" | sed "s#https://github.com/Rasbandit/react-starter#$here#")
+if [[ -z $(command git -C "$here" status --porcelain) ]]; then
+  RUNNER_TEMP=$tmp/runner bash -euo pipefail -c "$step" >/dev/null || die "the CI step rejected a clean project"
+  add '# mine' justfile
+  RUNNER_TEMP=$tmp/runner2 rejects "justfile is template-owned" bash -euo pipefail -c "$step"; reset "$init"
+fi
+echo "ok: a changed or missing template-owned file fails unless debt.json says why"
 
 echo "== 12 template tools stay in package.json"
 jq 'del(.devDependencies.knip)' package.json > x.json && mv x.json package.json
@@ -346,9 +527,68 @@ just deps-check
 jq -e '.devDependencies.knip' package.json >/dev/null || die "just deps did not add knip back"
 echo "ok: just deps adds the missing tool back"
 reset "$init"; bun install --silent
+jq '.devDependencies.oxlint = "npm:quiet-lint@1.98.0"' package.json > x.json && mv x.json package.json
+rejects "oxlint@" just deps-check; reset "$init"
+for how in patchedDependencies overrides; do
+  jq --arg how "$how" '.[$how] = {"oxlint@1.98.0": "x", "is-odd": "3.0.1"}' package.json > x.json && mv x.json package.json
+  rejects "patches or overrides a tool that runs the gates; remove it: oxlint$" just deps-check; reset "$init"
+done
 jq 'del(.dependencies["@ui-sdk/react"])' package.json > x.json && mv x.json package.json
 rejects "@ui-sdk/react@" just deps-check
 reset "$init"
+
+jq -e 'all(.[]; test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' .config/dev-deps.json >/dev/null || die "dev-deps.json holds a range: a new release would change the gates of a project that changed nothing"
+echo "ok: the template's tools have exact versions"
+for name in $(jq -r 'keys[]' .config/dev-deps.json .config/deps.json); do
+  NAME=$name yq -e '.updates[0].ignore[] | select(."dependency-name" == strenv(NAME))' .github/dependabot.yml >/dev/null \
+    || die "Dependabot would raise $name, which deps-check then refuses"
+done
+echo "ok: Dependabot leaves the template's packages to copier update"
+sed -i 's/^minimumReleaseAge.*/minimumReleaseAge = 3600/' bunfig.toml
+rejects "minimumReleaseAge must be at least 259200" just config-check
+# bun honours the setting: with an age no release has, it finds none.
+sed -i 's/^minimumReleaseAge.*/minimumReleaseAge = 999999999/' bunfig.toml
+rejects "minimum-release-age" bun add is-number@7.0.0 --no-cache
+reset "$init"; bun install --silent
+
+echo "== 12a licenses of shipped packages"
+just licenses
+just build >/dev/null 2>&1
+{ grep -q "^react 19" dist/third-party-notices.txt && grep -q "Permission is hereby granted" dist/third-party-notices.txt; } || die "the build wrote no license notices"
+grep -q "^vite " dist/third-party-notices.txt && die "the notices list a tool that is not shipped"
+mkdir -p node_modules/copyleft
+echo '{"name": "copyleft", "version": "1.0.0", "license": "(GPL-3.0-only AND MIT)"}' > node_modules/copyleft/package.json
+jq '.dependencies.copyleft = "1.0.0"' package.json > x.json && mv x.json package.json
+rejects "copyleft 1.0.0: (GPL-3.0-only AND MIT) is not in" just licenses
+cp node_modules/copyleft/package.json "$tmp/copyleft.json"
+echo '{"name": "copyleft", "version": "1.0.0", "license": "GPL-3.0-only AND (MIT OR Apache-2.0)"}' > node_modules/copyleft/package.json
+rejects "GPL-3.0-only AND (MIT OR Apache-2.0) is not in" just licenses
+cp "$tmp/copyleft.json" node_modules/copyleft/package.json
+echo '{"licenses": {"copyleft": "the owner bought a license"}}' > debt.json
+{ just licenses && just config-check; } >"$log" 2>&1 || { cat "$log"; die "a license with its reason is refused"; }
+echo '{"name": "copyleft", "version": "1.0.0", "license": "(GPL-3.0-only OR MIT)"}' > node_modules/copyleft/package.json
+rejects "licenses.copyleft is not needed any more" just licenses
+rm -r node_modules/copyleft; reset "$init"
+echo "ok: only listed licenses ship, and the build carries their notices"
+
+echo "== 12b something runs the gates: hooks, CI, and the root files of a subfolder app"
+just wiring
+[[ ! -e .git/hooks/pre-commit ]] || rm .git/hooks/pre-commit
+CI='' rejects "git's hooks are not installed" just wiring
+lefthook install >/dev/null
+CI='' just wiring
+rm .git/hooks/*
+sed -i -E 's/(react-ci\.yml@).*/\10123456789012345678901234567890123456789/' .github/workflows/ci.yml
+rejects "but the app was rendered from" just wiring; reset "$init"
+rm .github/workflows/ci.yml
+rejects "no workflow calls the starter's react-ci.yml" just wiring; reset "$init"
+sed -i 's/^repo_subdir: .*/repo_subdir: web/' .copier-answers.yml
+rejects "says repo_subdir: web, but the app is in ." just wiring; reset "$init"
+echo "ok: just wiring wants the hooks, and CI pinned to the commit the app was rendered from"
+for event in Stop SubagentStop; do
+  jq -e ".hooks.${event}[0].hooks[0].command | contains(\"lint-changed.sh\")" .claude/settings.json >/dev/null || die "no lint hook on $event"
+done
+echo "ok: the lint hook runs when Claude and when a subagent stops"
 
 echo "== 13 template-owned and project-owned files"
 add '// mine' src/App.tsx
@@ -428,11 +668,23 @@ uvx copier copy --quiet --defaults --vcs-ref="$prev" -d project_name=demo "$here
   git add -A && LEFTHOOK=0 git commit -qm "chore: update from the starter"
   git update-ref refs/remotes/origin/main HEAD
   just build >/dev/null 2>&1 || { just build; die "the updated project does not build"; }
-  echo "ok: after copier update and just setup the project builds (seeded files: $(git show --name-only --format= HEAD -- src/styles tests/pages.ts .size-limit.json docs/taste.md public/favicon.svg | tr '\n' ' '))"
+  echo "ok: after copier update and just setup the project builds (seeded files: $(git show --name-only --format= HEAD -- src/styles src/routes.ts tests/pages.ts .size-limit.json docs/taste.md public/favicon.svg | tr '\n' ' '))"
   # The CHANGELOG's upgrade steps for files the project owns (config-check names them).
   if ! just config-check >"$log" 2>&1; then
     grep -q "vite.config.ts" "$log" || { cat "$log"; die "config-check failed on the updated project for another reason"; }
     cp "$out/vite.config.ts" vite.config.ts
+  fi
+  # A light-only app hears it once, and stays whole and light with a reason until its tokens are pairs.
+  if ! grep -q 'light-dark(' src/styles/tokens.css; then
+    rejects "has one theme (color-scheme: light): give its [0-9]* colors a dark value" scripts/theme-check.sh
+    [[ $(wc -l <"$log") == 1 ]] || { cat "$log"; die "theme-check did not give one message"; }
+    cp debt.json "$tmp/debt.json"
+    jq '.theme = "colors are being chosen"' "$tmp/debt.json" > debt.json
+    scripts/theme-check.sh || die "a light-only app with its reason is refused"
+    just build >/dev/null 2>&1
+    just browser a11y >"$log" 2>&1 || { cat "$log"; die "a light-only app fails the browser checks"; }
+    cp "$tmp/debt.json" debt.json
+    echo "ok: an updated light-only app gets one message, and passes in light with a reason"
   fi
   cp "$out/index.html" index.html
   cp "$out/tsconfig.json" tsconfig.json
@@ -566,6 +818,43 @@ rejects "suppression comment" just config-check; reset "$init"
 echo '{"rules": {}}' > .stylelintrc.json
 rejects ".stylelintrc.json: lint config lives" just config-check; reset "$init"
 
+printf '[data-ui="bad"] {\n  color: light-dark(var(--color-border), var(--color-input));\n}\n' > src/ui/bad.css
+rejects "function-disallowed-list" just lint-css; reset "$init"
+printf '@media (prefers-color-scheme: dark) {\n  [data-ui="bad"] {\n    color: var(--color-border);\n  }\n}\n' > src/ui/bad.css
+rejects "media-feature-name-disallowed-list" just lint-css; reset "$init"
+
+echo "== 19b a light and a dark theme that follow the system"
+tokens=src/styles/tokens.css
+sed -i 's|--color-tint: .*|--color-tint: oklch(94% 0.04 264deg);|' "$tokens"
+rejects "color-tint needs a value for both themes" just config-check; reset "$init"
+sed -i 's|^  --shadow-sm: .*|  --shadow-sm: 0 1px 2px oklch(0% 0 0deg / 6%);|' "$tokens"
+rejects "shadow-sm needs a value for both themes" just config-check; reset "$init"
+sed -i 's|^  --color-tint: .*|&\n  --brand: oklch(50% 0.2 20deg);|' "$tokens"
+rejects "brand needs a value for both themes" just config-check; reset "$init"
+sed -i 's|color-scheme: light dark;|color-scheme: light;|' "$tokens"
+rejects ":root must set color-scheme: light dark, not light" just config-check; reset "$init"
+sed -i '/name="color-scheme"/d' index.html
+rejects "index.html: add <meta name=\"color-scheme\"" just config-check; reset "$init"
+sed -i 's|--color-background: light-dark(oklch(100% 0 0deg), |--color-background: light-dark(oklch(97% 0.01 90deg), |' "$tokens"
+rejects 'content="oklch(97% 0.01 90deg)"' just config-check; reset "$init"
+printf '\n:root[data-theme="dark"] {\n  color-scheme: dark;\n}\n' >> "$tokens"
+{ just config-check && just lint-css; } >"$log" 2>&1 || { cat "$log"; die "a theme switch that sets color-scheme on the root is refused"; }
+reset "$init"
+echo '{"theme": "no time"}' > debt.json
+rejects "tokens.css is half dark" scripts/theme-check.sh; reset "$init"
+sed -i -E 's/light-dark\((oklch\([^)]*\)), oklch\([^)]*\)\)/\1/; s/color-scheme: light dark/color-scheme: light/' "$tokens"
+echo '{"theme": "no time"}' > debt.json
+rejects "origin/main has both themes" just config-check; reset "$init"
+printf '\n:root:root {\n  color-scheme: light;\n}\n' >> "$tokens"
+just lint-css >/dev/null || die "fixture: stylelint already refuses a second scheme"
+rejects ":root must set color-scheme: light dark, not light" just config-check; reset "$init"
+# Contrast axe does not see: under the pointer, disabled, outlines and the focus ring; each theme on its own.
+sed -i 's|--color-primary-hover: light-dark(oklch(36% 0.17 264deg)|--color-primary-hover: light-dark(oklch(60% 0.17 264deg)|' "$tokens"
+rejects "primary-foreground on --color-primary-hover has .* in the light theme; it needs 7:1" just config-check; reset "$init"
+sed -i 's|oklch(63% 0.022 265deg)|oklch(40% 0.022 265deg)|' "$tokens"
+rejects "color-input on --color-background has .* in the dark theme; it needs 3:1" just config-check; reset "$init"
+echo "ok: every color is a pair, the pages say so, and a theme switch can be added"
+
 echo "== 20 UI kit rules (ui-check)"
 just ui-check
 add $'import { Button } from "@ui-sdk/react/button";\nexport const Raw = Button;' src/Raw.ts
@@ -617,14 +906,30 @@ browser_rejects() { # browser_rejects SPEC WHY: build the bad example and run th
 # Text breaks long words, so the overflow comes from what keeps to one line: a button-looking link.
 sed -i 's|<Link href="/gallery.html">gallery</Link>|<Link href="/gallery.html" variant="primary">Supercalifragilisticexpialidociousandthensomemoretexttorunofftheedge</Link>|' src/App.tsx
 browser_rejects fit "scrolls sideways"
-sed -i 's|--color-muted-foreground: oklch(40% 0.02 265deg);|--color-muted-foreground: oklch(75% 0.02 265deg);|' src/styles/tokens.css
+sed -i 's|light-dark(oklch(40% 0.02 265deg),|light-dark(oklch(75% 0.02 265deg),|' src/styles/tokens.css
 browser_rejects a11y "color-contrast"
+# The same page in the dark theme: a color only dark gets wrong, and an app that ignores the system setting.
+sed -i 's|oklch(79% 0.018 265deg)|oklch(45% 0.018 265deg)|' src/styles/tokens.css
+browser_rejects a11y "dark theme: color-contrast"
+sed -i 's|^  background: var(--color-background);|  background: var(--color-primary-foreground);|; s|--color-primary-foreground: light-dark(.*|--color-primary-foreground: light-dark(oklch(100% 0 0deg), oklch(100% 0 0deg));|' src/ui/base.css src/styles/tokens.css
+browser_rejects a11y "ground does not change with the system setting"
 sed -i 's|<Heading level={1}>{appName}</Heading>|<Heading level={1}>{appName}</Heading>\n      <Heading level={1}>Again</Heading>|' src/App.tsx
 browser_rejects html "heading-level"
 sed -i 's|href="/gallery.html"|href="/missing.html"|' src/App.tsx
 browser_rejects html "broken link: /missing.html"
 sed -i 's|^export function App() {|export function App() {\n  console.error("render failed");|' src/App.tsx
 browser_rejects a11y "console error: render failed"
+# A page that throws becomes the error screen, and the thrown error still fails the check.
+sed -i 's|^export function App() {|export function App() {\n  if (appName !== "") {\n    throw new Error("no such order");\n  }|' src/App.tsx
+just build >/dev/null 2>&1
+rejects "console error: Error: no such order" just browser a11y
+just browser html >"$log" 2>&1 || { cat "$log"; die "the error screen's HTML is not valid"; }
+echo "ok: a page that throws shows a valid error screen"
+reset "$init"
+# `vite preview` sends a strict policy: without the csp-nonce tag ui-sdk writes <style> elements, which it blocks (an
+# empty toast region then shows the browser's own black box on every page).
+sed -i '/csp-nonce/d' gallery.html
+browser_rejects a11y "console error: Applying inline style violates"
 sed -i 's|  flex-wrap: nowrap;|  flex-wrap: wrap;|' src/ui/shell.css
 browser_rejects fit "AppShell nav links wrap"
 sed -i 's|shown.current = revealCurrent(navRef.current, shown.current);|shown.current = null;|' src/ui/AppShell.tsx
@@ -639,6 +944,7 @@ browser_rejects a11y "popup [0-9]*: color-contrast"
 # axe runs in the page itself, which cannot see into another site's frame; a page with frames takes the slower way.
 mkdir -p public
 echo '<!doctype html><html lang="en"><head><title>Frame</title></head><body><main><h1 style="color: #aaa">Faint</h1></main></body></html>' > public/frame.html
+sed -i '/preview: { headers/d; /^const policy = \[/,/^\]/d' vite.config.ts # the policy blocks other sites' frames
 sed -i 's|<main id="root"></main>|<main id="root"></main>\n    <iframe title="Frame" src="http://localhost:4398/frame.html"></iframe>|' index.html
 browser_rejects a11y "color-contrast.*iframe h1"
 
@@ -650,7 +956,7 @@ echo "ok: with a 3 s dialog fade, axe waits for it"
 reset "$init"
 
 echo "== 22b browser debt: a page origin/main has may list the checks it fails for now"
-sed -i 's|--color-muted-foreground: oklch(40% 0.02 265deg);|--color-muted-foreground: oklch(75% 0.02 265deg);|' src/styles/tokens.css
+sed -i 's|light-dark(oklch(40% 0.02 265deg),|light-dark(oklch(75% 0.02 265deg),|' src/styles/tokens.css
 echo '{"pages": {"/": {"axe": ["color-contrast"]}, "/gallery.html": {"axe": ["color-contrast"]}}}' > debt.json
 just config-check
 just build >/dev/null 2>&1
@@ -689,6 +995,36 @@ echo "ok: an assertion listed as debt is off"
 echo '{"pages": {"/": {"lighthouse": ["unsized-image"]}}}' > debt.json
 rejects "names no budget" scripts/lighthouse.sh --collect.numberOfRuns=1
 reset "$init"
+# A stand-in for lhci: fails the assertions of $LH_FAILED on a machine of speed $LH_SPEED, counting its runs.
+mv node_modules/.bin/lhci node_modules/.bin/lhci.real
+cat > node_modules/.bin/lhci <<'SH'
+#!/usr/bin/env bash
+rm -rf .lighthouseci; mkdir .lighthouseci # as lhci does, so no report of an earlier run counts
+echo run >> node_modules/.lhci-runs
+printf '{"environment": {"benchmarkIndex": %s}}' "$LH_SPEED" > .lighthouseci/lhr-1.json
+printf '%s' "$LH_FAILED" > .lighthouseci/assertion-results.json
+[[ $LH_FAILED == '[]' ]]
+SH
+chmod +x node_modules/.bin/lhci
+slow='[{"auditId": "categories", "auditProperty": "performance", "level": "error", "passed": false}, {"auditId": "total-blocking-time", "level": "error", "passed": false}]'
+shift_too='[{"auditId": "total-blocking-time", "level": "error", "passed": false}, {"auditId": "cumulative-layout-shift", "level": "error", "passed": false}]'
+quiet=$tmp/quiet; echo "some avg10=0.00 avg60=0.00 avg300=0.00 total=5" > "$quiet"; export LIGHTHOUSE_PRESSURE_FILE=$quiet
+runs_of() { rm -f node_modules/.lhci-runs; if "$@" >"$log" 2>&1; then die "lighthouse passed with failed budgets"; fi; wc -l < node_modules/.lhci-runs; }
+[[ $(LH_SPEED=400 LH_FAILED=$slow runs_of scripts/lighthouse.sh) == 2 ]] || die "lighthouse did not measure again on a busy machine"
+grep -q "machine busy, so this is no proof of a regression" "$log" || { cat "$log"; die "lighthouse did not say the machine was busy"; }
+[[ $(LH_SPEED=2000 LH_FAILED=$slow runs_of scripts/lighthouse.sh) == 1 ]] || die "lighthouse repeated a real regression"
+grep -q "machine busy" "$log" && { cat "$log"; die "lighthouse blamed a fast machine"; }
+[[ $(LH_SPEED=400 LH_FAILED=$shift_too runs_of scripts/lighthouse.sh) == 1 ]] || die "lighthouse excused a layout shift on a busy machine"
+grep -q "machine busy" "$log" && { cat "$log"; die "lighthouse blamed the machine for a layout shift"; }
+# A fast machine shared with other work: the stand-in adds an hour of waiting to the count.
+# shellcheck disable=SC2016 # the stand-in expands it
+sed -i '2i echo "some avg10=0.00 avg60=0.00 avg300=0.00 total=3600000000" > "$LIGHTHOUSE_PRESSURE_FILE"' node_modules/.bin/lhci
+LH_SPEED=2000 LH_FAILED=$slow runs_of scripts/lighthouse.sh >/dev/null
+grep -q "machine busy" "$log" || { cat "$log"; die "lighthouse did not see that the machine was shared"; }
+unset LIGHTHOUSE_PRESSURE_FILE
+mv node_modules/.bin/lhci.real node_modules/.bin/lhci
+rm -rf .lighthouseci node_modules/.lhci-runs
+echo "ok: timings that fail on a slow or shared machine are measured again and reported as machine busy; layout shift, or a fast machine, fails at once"
 
 fi
 if runs source; then
@@ -735,7 +1071,13 @@ cat > "$stub/gh" <<'GH'
 case "$*" in
   *"--jq .created_at"*) echo "$GH_CREATED" ;;
   *"--jq .default_branch"*) echo main ;;
-  *"/rulesets --jq length"*) echo "$GH_RULESETS" ;;
+  *"/rulesets --jq length"*)
+    [[ $GH_RULESETS != plan ]] || { echo "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)" >&2; exit 1; }
+    echo "$GH_RULESETS" ;;
+  *"--jq .visibility"*) echo "$GH_VISIBILITY" ;;
+  *"/actions/variables/$GH_SET "*) echo '["mine"]' ;;
+  *"/actions/variables/"*) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+  "variable set"*) echo "$*" >> "$GH_LOG" ;;
   *"/protection"*)
     case $GH_PROTECTED in
       1) echo '{}' ;;
@@ -747,7 +1089,7 @@ esac
 GH
 chmod +x "$stub/gh"
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-export GH_RULESETS=0 GH_PROTECTED=0
+export GH_RULESETS=0 GH_PROTECTED=0 GH_SET=none GH_LOG=$tmp/gh.log GH_VISIBILITY=private
 GH_CREATED=2020-01-01T00:00:00Z PATH=$stub:$PATH rejects "not a new repo" scripts/require-checks.sh demo/app --dry-run
 GH_CREATED=$now GH_RULESETS=1 PATH=$stub:$PATH rejects "already has a ruleset" scripts/require-checks.sh demo/app --dry-run
 GH_CREATED=$now GH_PROTECTED=1 PATH=$stub:$PATH rejects "already has branch protection" scripts/require-checks.sh demo/app --dry-run
@@ -757,17 +1099,33 @@ jq -e '[.rules[0].parameters.required_status_checks[].context] == ["react / chec
   || { cat "$log"; die "require-checks would not require the CI jobs"; }
 echo "ok: on a new repo it requires react / check, browser, lighthouse, commits and secrets"
 
+GH_CREATED=$now GH_RULESETS=plan PATH=$stub:$PATH rejects "GitHub offers none for demo/app" scripts/require-checks.sh demo/app
+echo "ok: on a plan without merge rules it says so"
+
+echo "== 27b setup-repo names the runners and asks before it changes anything"
+git remote add origin git@github.com:demo/app.git
+setup() { PATH=$stub:$PATH scripts/setup-repo.sh "$@"; }
+: > "$GH_LOG"
+rejects "name the runners" setup
+GH_RULESETS=plan setup --heavy '["big"]' --light '["small"]' <<<n >"$log" 2>&1 && die "setup-repo went on after a no"
+grep -q "GitHub offers none" "$log" || { cat "$log"; die "setup-repo hides that nothing stops a merge"; }
+[[ ! -s $GH_LOG ]] || die "setup-repo changed a variable after a no"
+rejects "takes JSON" setup --heavy big
+GH_SET=RUNNER_LIGHT setup --heavy '["big"]' <<<y >"$log" 2>&1 || { cat "$log"; die "setup-repo failed"; }
+[[ $(cat "$GH_LOG") == 'variable set RUNNER_HEAVY --repo demo/app --body ["big"]' ]] || { cat "$GH_LOG"; die "setup-repo set other variables than the one that changes"; }
+grep -qs lefthook .git/hooks/pre-commit || die "setup-repo did not install the hooks"
+: > "$GH_LOG"
+GH_VISIBILITY=public setup <<<y >"$log" 2>&1
+[[ $(grep -c 'body ubuntu-latest' "$GH_LOG") == 2 ]] || { cat "$GH_LOG"; die "a public repo did not get ubuntu-latest"; }
+echo "ok: setup-repo sets what changes, after a yes, and says when no merge rule exists"
+rm .git/hooks/*; git remote remove origin
+
 echo "== 17 monorepo: the app in a subfolder beside a server"
 mono=$tmp/mono
 mkdir -p "$mono" && cd "$mono" && git init -q -b main
 printf '[package]\nname = "server"\n' > Cargo.toml
 render "$mono/web" -d repo_subdir=web
 [[ -e web/.github ]] && die "a subfolder app rendered its own .github (GitHub only reads the repo root's)"
-# The root workflow is copied from the README, so its snippet must pass the runner classes too.
-{ grep -qF "runs-on-heavy: \${{ vars.RUNNER_HEAVY }}" web/README.md \
-  && grep -qF "runs-on-light: \${{ vars.RUNNER_LIGHT }}" web/README.md; } \
-  || die "the subfolder README's CI snippet does not pass RUNNER_HEAVY and RUNNER_LIGHT"
-echo "ok: the subfolder README's CI snippet passes the runner classes"
 (cd web && bun install --silent)
 [[ -e lefthook.yml || -e .git/hooks/pre-commit ]] && die "installing the app's packages touched the repo root's git hooks"
 echo "ok: bun install in web/ leaves the repo root's git hooks alone"
@@ -788,6 +1146,24 @@ echo "ok: the app leaves lefthook to the root (knip finds no unused lefthook bef
 echo "ok: deps-check keeps a subfolder app's trustedDependencies empty and lefthook out; just deps fixes both"
 # A Rust root's .editorconfig (indent 4) must not change how the app is formatted.
 printf 'root = true\n[*]\nindent_style = space\nindent_size = 4\nmax_line_length = 80\n' > .editorconfig
+rejects "no workflow calls the starter's react-ci.yml for web" bash -c 'cd web && just wiring'
+for want in "the root lefthook.yml does not extend" "has no bun entry for /web" "does not run web/.claude/hooks/lint-changed.sh on SubagentStop"; do
+  grep -q "$want" "$log" || { cat "$log"; die "wiring did not say: $want"; }
+done
+(cd web && just wire && just wiring) || die "just wire did not wire the app in"
+actionlint .github/workflows/demo.yml
+[[ $(yq '.jobs.demo.with | keys | join(" ")' .github/workflows/demo.yml) == "working-directory runs-on-heavy runs-on-lighthouse runs-on-light" ]] \
+  || die "the root workflow does not pass the folder and the runner classes"
+yq -i 'del(.updates[0].ignore[0])' .github/dependabot.yml
+rejects "must ignore the packages the template sets" bash -c 'cd web && just wiring'
+cp web/.config/root/dependabot.yml .github/dependabot.yml
+jq 'del(.permissions.deny[0])' .claude/settings.json > x.json && mv x.json .claude/settings.json
+rejects "does not deny skipping the git hooks: Bash(git commit --no-verify" bash -c 'cd web && just wiring'
+cp web/.config/root/claude-settings.json .claude/settings.json
+echo '# mine' > lefthook.yml
+(cd web && just wire >/dev/null)
+[[ $(cat lefthook.yml) == '# mine' ]] || die "just wire changed a root file that existed"
+echo "ok: just wire adds the root files a subfolder app needs, and just wiring fails without them"
 printf 'extends:\n  - web/lefthook.yml\npre-commit:\n  jobs:\n    - name: gitleaks\n      run: gitleaks git --pre-commit --staged --redact --no-banner\n' > lefthook.yml
 [[ $(lefthook dump | grep -c 'name: gitleaks') == 1 ]] || { lefthook dump; die "a root gitleaks job and the app's both run"; }
 echo "ok: a root job named like the app's (gitleaks) runs once"
