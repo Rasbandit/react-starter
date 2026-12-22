@@ -47,7 +47,7 @@
   outline-offset: var(--size-focus);
 }
 
-[data-ui="slider"][data-disabled] {
+[data-ui="slider"][data-disabled] [data-ui="slider-control"] {
   cursor: not-allowed;
   opacity: 0.6;
 }

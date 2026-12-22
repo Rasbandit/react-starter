@@ -24,6 +24,11 @@
   font: inherit;
 }
 
+[data-ui="field-control"]::placeholder {
+  color: var(--color-muted-foreground);
+  opacity: 1;
+}
+
 [data-ui="field-control"][data-invalid] {
   border-color: var(--color-danger);
 }
@@ -60,8 +65,11 @@
 [data-ui="field-control"]:disabled,
 [data-ui="field-control"][data-disabled],
 [data-ui="field-group"][data-disabled] {
+  border-style: dashed;
+  background: var(--color-secondary);
+  color: var(--color-muted-foreground);
   cursor: not-allowed;
-  opacity: 0.6;
+  opacity: 1;
 }
 
 /* Fieldset: a legend over its fields, no box of its own. */
