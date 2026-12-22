@@ -608,6 +608,11 @@ browser_rejects a11y "popup [0-9]*: color-contrast"
 printf '[data-ui="options"] [data-ui="menu-item"] {\n  color: var(--color-border);\n}\n' >> src/ui/menu.css
 browser_rejects a11y "popup [0-9]*: color-contrast"
 
+# axe runs in the page itself, which cannot see into another site's frame; a page with frames takes the slower way.
+mkdir -p public
+echo '<!doctype html><html lang="en"><head><title>Frame</title></head><body><main><h1 style="color: #aaa">Faint</h1></main></body></html>' > public/frame.html
+sed -i 's|<main id="root"></main>|<main id="root"></main>\n    <iframe title="Frame" src="http://localhost:4398/frame.html"></iframe>|' index.html
+browser_rejects a11y "color-contrast.*iframe h1"
 
 # axe reads a dialog's colors only once it has faded in (CI failed on the close button mid-fade).
 sed -i 's|--duration-fast: 150ms;|--duration-fast: 3000ms;|' src/styles/tokens.css
