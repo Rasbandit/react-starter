@@ -8,7 +8,8 @@
 {%- endif %}
 # The jobs of a hook run side by side: a commit waits for the slowest (the secret scan or the format check, under 0.3 s),
 # a push for the type-aware lint (under 2 s). What takes longer runs in CI (react-ci.yml): tests, coverage, unused code,
-# copies, the build and the browser checks. oxfmt runs under bun, which starts in a third of Node's time.
+# copies, the build and the browser checks. oxfmt and stylelint run under bun, which starts in a
+# fraction of Node's time.
 {%- macro at_app() %}
 {%- if dir %}
       root: {{ dir }}
@@ -27,12 +28,16 @@ pre-commit:
 pre-push:
   parallel: true
   jobs:
-{%- for gate in ['typecheck', 'lint', 'lint-css', 'ui-check'] %}
+{%- for gate in ['typecheck', 'lint', 'ui-check'] %}
     - name: {{ project_name }}-{{ gate }}
 {{- at_app() }}
-      glob: "*.{{ '{css,mjs}' if gate == 'lint-css' else '{js,jsx,ts,tsx,mjs,mts,json,jsonc,css,html}' }}"
+      glob: "*.{js,jsx,ts,tsx,mjs,mts,json,jsonc,css,html}"
       run: just {{ gate }}
 {%- endfor %}
+    - name: {{ project_name }}-lint-css
+{{- at_app() }}
+      glob: "*.css"
+      run: bun node_modules/.bin/stylelint --max-warnings 0 {push_files}
 commit-msg:
   jobs:
     - name: commit-msg

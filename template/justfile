@@ -85,8 +85,9 @@ size:
 
 # Browser checks of the built app (tests/pages.ts lists the pages): section fit at every screen size, axe
 # accessibility (WCAG AAA), rendered HTML, links, console errors. Uses the system Chrome. Run `just build` first.
-browser:
-    playwright test -c .config/playwright.config.ts
+# `just browser a11y` runs one spec (a11y, fit or html), or takes any Playwright option.
+browser *args:
+    playwright test -c .config/playwright.config.ts {{args}}
 
 # Lighthouse budgets on the built app (.config/lighthouserc.json): performance, accessibility, layout shift, weight.
 lighthouse:

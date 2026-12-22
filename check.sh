@@ -2,7 +2,12 @@
 # Renders the template into a temp dir and runs every gate there. Each gate is shown to accept
 # the clean project and to reject a bad example. Needs network for `bun install` (cached after the
 # first run). Each run's temp dir holds two installed apps (about 15k files); KEEP=1 keeps it.
+# Usage: ./check.sh [source|browser]   one half only: `browser` proves the gates that need Chrome and the built app,
+# `source` all others. CI runs the halves side by side (.github/workflows/ci.yml); no argument runs both.
 set -euo pipefail
+part=${1:-all}
+case $part in all | source | browser) ;; *) echo "usage: ./check.sh [source|browser]" >&2; exit 2 ;; esac
+runs() { [[ $part == all || $part == "$1" ]]; }
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 [[ -n ${KEEP:-} ]] || trap 'rm -rf "$tmp"' EXIT
@@ -59,8 +64,10 @@ rejects() { # rejects WHY CMD...: CMD must fail on the bad example, saying WHY (
 }
 add() { printf '%s\n' "$1" >> "$2"; }
 init=$(git rev-parse HEAD)
+git update-ref refs/remotes/origin/main HEAD
 dupe=$'export function total(xs: number[]): number {\n  let t = 0;\n  for (const x of xs) {\n    t += x * 2 + 1;\n  }\n  if (t > 100) {\n    t -= 7;\n  }\n  let u = 3;\n  for (const x of xs) {\n    u = u * 31 + x;\n  }\n  return t + u;\n}'
 
+if runs source; then
 echo "== workflows: every action and the shared workflow pinned to a commit SHA"
 unpinned "$here"/.github/workflows/*.yml .github/workflows/*.yml && die "unpinned action"
 printf '    steps:\n      - uses: oven-sh/setup-bun@v2\n' > "$log.yml"
@@ -70,7 +77,6 @@ jq -e '.permissions.deny | index("Bash(LEFTHOOK=0 *)") and index("Bash(git -c co
   || die "hook bypasses are not denied"
 
 echo "== clean project passes every gate"
-git update-ref refs/remotes/origin/main HEAD
 just check
 just secrets
 left=$(git status --porcelain)
@@ -564,6 +570,8 @@ rejects "styles/x.css: CSS lives in src/ui" just ui-check; reset "$init"
 add $'import sheet from "../styles/x.css?inline";\nexport const css = sheet;' src/promo.ts
 rejects "only src/ui imports stylesheets" just ui-check; reset "$init"
 
+fi
+if runs browser; then
 echo "== 21 bundle size budget"
 just build >/dev/null 2>&1
 just size >/dev/null
@@ -573,38 +581,38 @@ just build >/dev/null 2>&1
 rejects "exceeded" just size; reset "$init"
 
 echo "== 22 browser checks: section fit, accessibility, HTML, links, console errors"
-browser_rejects() { # browser_rejects WHY: build the bad example and run the browser checks
+browser_rejects() { # browser_rejects SPEC WHY: build the bad example and run that spec of the browser checks
   just build >/dev/null 2>&1
-  rejects "$1" just browser
+  rejects "$2" just browser "$1"
   reset "$init"
 }
 # Text breaks long words, so the overflow comes from what keeps to one line: a button-looking link.
 sed -i 's|<Link href="/gallery.html">gallery</Link>|<Link href="/gallery.html" variant="primary">Supercalifragilisticexpialidociousandthensomemoretexttorunofftheedge</Link>|' src/App.tsx
-browser_rejects "scrolls sideways"
+browser_rejects fit "scrolls sideways"
 sed -i 's|--color-muted-foreground: oklch(40% 0.02 265deg);|--color-muted-foreground: oklch(75% 0.02 265deg);|' src/styles/tokens.css
-browser_rejects "color-contrast"
+browser_rejects a11y "color-contrast"
 sed -i 's|<Heading level={1}>{appName}</Heading>|<Heading level={1}>{appName}</Heading>\n      <Heading level={1}>Again</Heading>|' src/App.tsx
-browser_rejects "heading-level"
+browser_rejects html "heading-level"
 sed -i 's|href="/gallery.html"|href="/missing.html"|' src/App.tsx
-browser_rejects "broken link: /missing.html"
+browser_rejects html "broken link: /missing.html"
 sed -i 's|^export function App() {|export function App() {\n  console.error("render failed");|' src/App.tsx
-browser_rejects "console error: render failed"
+browser_rejects a11y "console error: render failed"
 sed -i 's|  flex-wrap: nowrap;|  flex-wrap: wrap;|' src/ui/shell.css
-browser_rejects "AppShell nav links wrap"
+browser_rejects fit "AppShell nav links wrap"
 sed -i 's|shown.current = revealCurrent(navRef.current, shown.current);|shown.current = null;|' src/ui/AppShell.tsx
-browser_rejects "AppShell current nav link scrolled out of view"
+browser_rejects fit "AppShell current nav link scrolled out of view"
 # Suggestions show only while their list is open, so axe must open each list to see faint ones.
 sed -i 's|^\[data-ui="option"\] {$|&\n  color: var(--color-border);|' src/ui/options.css
-browser_rejects "popup [0-9]*: color-contrast"
+browser_rejects a11y "popup [0-9]*: color-contrast"
 # The a11y check opens menus too: a faint item shows only while its menu is open.
 printf '[data-ui="options"] [data-ui="menu-item"] {\n  color: var(--color-border);\n}\n' >> src/ui/menu.css
-browser_rejects "popup [0-9]*: color-contrast"
+browser_rejects a11y "popup [0-9]*: color-contrast"
 
 
 # axe reads a dialog's colors only once it has faded in (CI failed on the close button mid-fade).
 sed -i 's|--duration-fast: 150ms;|--duration-fast: 3000ms;|' src/styles/tokens.css
 just build >/dev/null 2>&1
-just browser >/dev/null || { just browser; die "axe checked a dialog before its fade-in finished"; }
+just browser a11y >/dev/null || { just browser a11y; die "axe checked a dialog before its fade-in finished"; }
 echo "ok: with a 3 s dialog fade, axe waits for it"
 reset "$init"
 
@@ -613,10 +621,10 @@ sed -i 's|--color-muted-foreground: oklch(40% 0.02 265deg);|--color-muted-foregr
 echo '{"pages": {"/": {"axe": ["color-contrast"]}, "/gallery.html": {"axe": ["color-contrast"]}}}' > debt.json
 just config-check
 just build >/dev/null 2>&1
-just browser >/dev/null
+just browser a11y >/dev/null
 echo "ok: with color-contrast listed for its pages, the low-contrast tokens pass the browser checks"
 echo '{"pages": {"/": {"axe": ["color-contrast"]}}}' > debt.json
-rejects "color-contrast" just browser
+rejects "color-contrast" just browser a11y
 echo "ok: a page without the entry still fails"
 reset "$init"
 jq -n '{pages: {"/new.html": {fit: true}}}' > debt.json
@@ -649,6 +657,8 @@ echo '{"pages": {"/": {"lighthouse": ["unsized-image"]}}}' > debt.json
 rejects "names no budget" scripts/lighthouse.sh --collect.numberOfRuns=1
 reset "$init"
 
+fi
+if runs source; then
 echo "== 24 dependency audit"
 jq '.dependencies["lodash"] = "4.17.20"' package.json > x.json && mv x.json package.json
 bun install --silent
@@ -772,6 +782,11 @@ grep -q "no matching push files" "$log" && { cat "$log"; die "a push that change
 for gate in typecheck lint lint-css ui-check; do
   grep -q "demo-$gate" "$log" || { cat "$log"; die "a push that changes the app did not run $gate"; }
 done
+git reset -q --hard HEAD~1
+add '.a { color: #fff; }' web/src/ui/base.css && git add -A && git commit -qm "feat: literal color"
+prepush && { cat "$log"; die "a push with a literal color in its CSS passed"; }
+grep -q "literal\|#fff" "$log" || { cat "$log"; die "the push did not fail on the literal color"; }
+echo "ok: a push with a literal color in its CSS fails on stylelint"
 for hook in pre-commit pre-push; do
   [[ $(yq ".\"$hook\".parallel" web/lefthook.yml) == true ]] || die "the $hook jobs do not run in parallel"
 done
@@ -791,4 +806,6 @@ add $'export function double(n: number): number {\n  return n * 2;\n}' web/src/m
 rejects "uncovered changed lines" bash -c 'cd web && just coverage-changed'
 echo "ok: root hooks run the app's jobs; changed-line coverage reads paths inside web/"
 
-echo "all gates proven${KEEP:+ (kept: $tmp)}"
+fi
+
+echo "$part gates proven${KEEP:+ (kept: $tmp)}"
