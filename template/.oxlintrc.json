@@ -7,10 +7,47 @@
       {
         "property": "env",
         "message": "Read settings and environment variables from src/config.ts."
+      },
+      {
+        "object": "window",
+        "property": "fetch",
+        "message": "Ask a server through request() in src/lib/http.ts."
+      },
+      {
+        "object": "globalThis",
+        "property": "fetch",
+        "message": "Ask a server through request() in src/lib/http.ts."
+      },
+      {
+        "object": "window",
+        "property": "localStorage",
+        "message": "Remember a value in this browser with useStored() in src/lib/storage.ts."
+      },
+      {
+        "object": "globalThis",
+        "property": "localStorage",
+        "message": "Remember a value in this browser with useStored() in src/lib/storage.ts."
       }
     ]
   },
   "overrides": [
-    { "files": ["src/config.ts"], "rules": { "eslint/no-restricted-properties": "off" } }
+    { "files": ["src/config.ts"], "rules": { "eslint/no-restricted-properties": "off" } },
+    {
+      "files": ["src/**"],
+      "rules": {
+        "eslint/no-restricted-globals": [
+          "error",
+          { "name": "fetch", "message": "Ask a server through request() in src/lib/http.ts." },
+          {
+            "name": "localStorage",
+            "message": "Remember a value in this browser with useStored() in src/lib/storage.ts."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/lib/http.ts", "src/lib/storage.ts", "src/lib/storage.test.ts"],
+      "rules": { "eslint/no-restricted-globals": "off" }
+    }
   ]
 }

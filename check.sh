@@ -111,6 +111,17 @@ echo "== 4 shared-module ban (settings only in src/config.ts)"
 add 'export const name = import.meta.env.VITE_APP_NAME;' src/App.tsx
 rejects "restricted" just lint; reset "$init"
 
+add $'export async function load(): Promise<Response> {\n  return await fetch("/api/orders");\n}' src/orders.ts
+rejects "Ask a server through request()" just lint; reset "$init"
+add $'export async function load(): Promise<Response> {\n  return await globalThis.fetch("/api/orders");\n}' src/orders.ts
+rejects "Ask a server through request()" just lint; reset "$init"
+add $'export const size = localStorage.getItem("size");' src/orders.ts
+rejects "useStored() in src/lib/storage.ts" just lint; reset "$init"
+add $'import { request } from "./lib/http";\n\nexport async function load(): Promise<string> {\n  return request("/api/orders", String);\n}' src/orders.ts
+just lint >/dev/null || die "lint rejected a request through src/lib/http.ts"
+echo "ok: fetch and localStorage only in their modules"
+reset "$init"
+
 echo "== 4b CI's jobs together run every gate of just check"
 gates() { just --dry-run "$@" 2>&1 | sort -u; }
 [[ $(gates check) == "$(gates check-code check-browser check-lighthouse)" ]] || die "just check runs a gate that no CI job runs"
@@ -347,7 +358,7 @@ sed -i 's|ROUTES = \["/"\]|ROUTES = ["/", "/orders/new", "/orders/:id"]|' src/ro
 rejects "/orders/:id needs an example address" just config-check
 grep -q "route /orders/new" "$log" && { cat "$log"; die "config-check reported a route tests/pages.ts takes from the list"; }
 sed -i 's|= {};|= { "/orders/:id": { path: "/orders/7" } };|' tests/pages.ts
-just config-check >/dev/null || { just config-check; die "config-check rejected routes that all have a page"; }
+just config-check >/dev/null || die "config-check rejected routes that all have a page"
 sed -i 's|"/orders/7"|"/orders/new"|' tests/pages.ts
 rejects "route /orders/:id (src/routes.ts) has no page" just config-check
 echo "ok: every route needs its own page in the browser checks"
@@ -357,7 +368,7 @@ reset "$init"
 printf 'import { Route } from "react-router";\n\nexport const orders = <Route path="/orders" />;\n' > src/router.tsx
 rejects 'route path "/orders" is spelled here' just config-check
 printf 'import { Route } from "react-router";\nimport { ROUTES } from "./routes";\n\nexport const pages = ROUTES.map((path) => <Route key={path} path={path} />);\nexport const rest = <Route path="*" />;\n' > src/router.tsx
-just config-check >/dev/null || { just config-check; die "config-check rejected a router that reads src/routes.ts"; }
+just config-check >/dev/null || die "config-check rejected a router that reads src/routes.ts"
 echo "ok: router code takes its paths from src/routes.ts"
 reset "$init"
 rm tests/pages.ts
@@ -656,6 +667,13 @@ sed -i 's|href="/gallery.html"|href="/missing.html"|' src/App.tsx
 browser_rejects html "broken link: /missing.html"
 sed -i 's|^export function App() {|export function App() {\n  console.error("render failed");|' src/App.tsx
 browser_rejects a11y "console error: render failed"
+# A page that throws becomes the error screen, and the thrown error still fails the check.
+sed -i 's|^export function App() {|export function App() {\n  if (appName !== "") {\n    throw new Error("no such order");\n  }|' src/App.tsx
+just build >/dev/null 2>&1
+rejects "console error: Error: no such order" just browser a11y
+just browser html >"$log" 2>&1 || { cat "$log"; die "the error screen's HTML is not valid"; }
+echo "ok: a page that throws shows a valid error screen"
+reset "$init"
 # `vite preview` sends a strict policy: without the csp-nonce tag ui-sdk writes <style> elements, which it blocks (an
 # empty toast region then shows the browser's own black box on every page).
 sed -i '/csp-nonce/d' gallery.html

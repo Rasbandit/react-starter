@@ -4,6 +4,8 @@ import { DataSamples } from "./DataSamples";
 import { FeedbackSamples } from "./FeedbackSamples";
 import { FormSamples } from "./FormSamples";
 import { GalleryShell } from "./GalleryShell";
+import { StateSamples } from "./StateSamples";
+import { SubmitSamples } from "./SubmitSamples";
 import { SurfaceSamples } from "./SurfaceSamples";
 import { TypeSamples } from "./TypeSamples";
 
@@ -18,8 +20,10 @@ export function Gallery() {
       <ActionSamples />
       <SurfaceSamples />
       <FeedbackSamples />
+      <StateSamples />
       <DataSamples />
       <FormSamples />
+      <SubmitSamples />
       <ChoiceSamples />
     </GalleryShell>
   );
